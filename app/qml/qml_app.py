@@ -10,6 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6 import QtQuick, QtQuickControls2  # noqa: F401
 
 from .modern_bridge import ModernStudioBridge
+from .local_assistant_bridge import LocalAssistant
 
 
 def resource_path(relative: str) -> Path:
@@ -89,6 +90,9 @@ def create_qml_engine() -> tuple[QQmlApplicationEngine, ModernStudioBridge]:
     engine = QQmlApplicationEngine()
     bridge = ModernStudioBridge()
     engine.rootContext().setContextProperty("studio", bridge)
+    assistant = LocalAssistant(bridge, engine)
+    engine.rootContext().setContextProperty("localAssistant", assistant)
+    engine._local_assistant = assistant
     qml_path = qml_entrypoint()
     engine.loadData(_load_qml_source(qml_path), QUrl.fromLocalFile(str(qml_path.parent) + "/"))
     return engine, bridge
