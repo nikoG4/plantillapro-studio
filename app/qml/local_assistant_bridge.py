@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,8 +27,21 @@ class LocalAssistant(QObject):
         super().__init__(parent)
         self.studio = studio
         self.settings = QSettings("PlantillaPro", "LocalAssistant")
-        self._exe = os.environ.get("PLANTILLAPRO_BITNET_EXE", self.settings.value("exe", "", type=str))
-        self._model = os.environ.get("PLANTILLAPRO_BITNET_MODEL", self.settings.value("model", "", type=str))
+        root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+        default_exe = root / "trazalio" / "engine" / ("llama-cli.exe" if os.name == "nt" else "llama-cli")
+        default_model = root / "trazalio" / "models" / "ggml-model-i2_s.gguf"
+
+        def configured_path(env, key, default):
+            explicit = os.environ.get(env)
+            if explicit:
+                return explicit
+            saved = self.settings.value(key, "", type=str)
+            if saved and Path(saved).is_file():
+                return saved
+            return str(default) if default.is_file() or not saved else saved
+
+        self._exe = configured_path("PLANTILLAPRO_BITNET_EXE", "exe", default_exe)
+        self._model = configured_path("PLANTILLAPRO_BITNET_MODEL", "model", default_model)
         self._threads = max(1, min(4, self.settings.value("threads", 2, type=int)))
         self._busy = False
         self._message = "Bienvenido a Trazalio. Configura BitNet para comenzar. El modelo solo se carga al enviar una solicitud."
