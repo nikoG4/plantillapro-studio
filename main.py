@@ -21,6 +21,11 @@ def main() -> int:
     app.setApplicationName("PlantillaPro Studio")
     app.setOrganizationName("PlantillaPro")
 
+    from app.core.ota import startup, mark_ready, VERSION
+    app.setApplicationVersion(VERSION)
+    if startup(app):
+        return 0
+
     icon_path = ROOT / "assets" / "plantillapro_logo.ico"
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
@@ -29,6 +34,7 @@ def main() -> int:
         from app.ui.refined_studio_main_window import RefinedStudioMainWindow
         window = RefinedStudioMainWindow()
         window.show()
+        mark_ready()
         return app.exec()
 
     from app.qml.qml_app import create_qml_engine
@@ -39,6 +45,7 @@ def main() -> int:
     if not engine.rootObjects():
         print("No se pudo cargar la interfaz QML. Usa --classic para abrir la interfaz anterior.", file=sys.stderr)
         return 2
+    mark_ready()
     return app.exec()
 
 

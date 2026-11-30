@@ -28,6 +28,8 @@ class LocalAssistant(QObject):
         self.studio = studio
         self.settings = QSettings("PlantillaPro", "LocalAssistant")
         root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+        if getattr(sys, "frozen", False) and os.environ.get("PLANTILLAPRO_INSTALL_ROOT"):
+            root = Path(os.environ["PLANTILLAPRO_INSTALL_ROOT"])
         default_exe = root / "trazalio" / "engine" / ("llama-cli.exe" if os.name == "nt" else "llama-cli")
         default_model = root / "trazalio" / "models" / "ggml-model-i2_s.gguf"
 
