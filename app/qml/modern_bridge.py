@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import uuid
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from PySide6.QtCore import Property, QUrl, Signal, Slot
 from app.core.models import ShapeElement, TextField
 
 from .studio_bridge import StudioBridge
+from .text_preview import preview_key
 
 
 class ModernStudioBridge(StudioBridge):
@@ -83,9 +85,25 @@ class ModernStudioBridge(StudioBridge):
 
     def __init__(self) -> None:
         super().__init__()
+        self._text_previews = {}
+        self.projectChanged.connect(self._prune_text_previews)
         # PySide6 can crash when a subclass Property uses an inherited Signal descriptor
         # directly as its notify signal. Mirror project changes through a local signal.
         self.projectChanged.connect(self.backgroundChanged.emit)
+
+    def _prune_text_previews(self):
+        ids = {field.id for field in self.project.fields}
+        self._text_previews = {key: value for key, value in self._text_previews.items() if key in ids}
+
+    def _item_dict(self, item):
+        result = super()._item_dict(item)
+        if isinstance(item, TextField):
+            key = preview_key(item)
+            previous = self._text_previews.get(item.id)
+            if not previous or previous[0] != key:
+                self._text_previews[item.id] = (key, copy.deepcopy(item))
+            result["textPreview"] = f"image://plantillatext/{item.id}/{key}"
+        return result
 
     def _background_source(self) -> str:
         path = (self.project.image_path or "").strip()

@@ -394,7 +394,9 @@ ApplicationWindow {
                                 text: modelData.text || ""
                                 color: modelData.color || root.ink
                                 font.pixelSize: Math.max(7, Number(modelData.fontSize || 32) * workspace.docScale)
+                                font.family: modelData.fontFamily || "Arial"
                                 font.bold: Boolean(modelData.bold)
+                                font.italic: Boolean(modelData.italic)
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                                 wrapMode: Text.WordWrap

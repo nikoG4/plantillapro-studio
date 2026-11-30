@@ -9,6 +9,7 @@ from PIL import Image
 from PySide6.QtCore import QObject, Property, QUrl, Signal, Slot
 from PySide6.QtWidgets import QFileDialog
 
+from app.core.fonts import families, resolve
 from app.core.data_loader import load_data_file
 from app.core.document_base import document_base_path
 from app.core.image_exporter import export_images
@@ -450,6 +451,35 @@ class StudioBridge(QObject):
             self.projectChanged.emit()
             self.selectionChanged.emit()
 
+    @Property("QStringList", constant=True)
+    def fontFamilies(self):
+        return families()
+
+    @Slot(str)
+    def setSelectedFontFamily(self, family):
+        item = self._find_item(self._selected_id)
+        if isinstance(item, TextField) and resolve(family):
+            item.style.font_family = family
+            item.style.font_path = ""
+            self.projectChanged.emit()
+            self.selectionChanged.emit()
+
+    @Slot(bool)
+    def setSelectedBold(self, value):
+        item = self._find_item(self._selected_id)
+        if isinstance(item, TextField):
+            item.style.bold = value
+            self.projectChanged.emit()
+            self.selectionChanged.emit()
+
+    @Slot(bool)
+    def setSelectedItalic(self, value):
+        item = self._find_item(self._selected_id)
+        if isinstance(item, TextField):
+            item.style.italic = value
+            self.projectChanged.emit()
+            self.selectionChanged.emit()
+
     @Slot(int)
     def setSelectedFontSize(self, size: int) -> None:
         item = self._find_item(self._selected_id)
@@ -642,7 +672,9 @@ class StudioBridge(QObject):
                 "width": item.width, "height": item.height, "rotation": rotation,
                 "opacity": item.opacity, "locked": item.locked, "visible": item.visible,
                 "z": item.z_index, "color": item.style.color, "fontSize": item.style.font_size,
-                "bold": item.style.bold, "variable": item.is_variable(),
+                "bold": item.style.bold, "italic": item.style.italic, "fontFamily": item.style.font_family,
+                "fontAvailable": bool(item.style.font_path and Path(item.style.font_path).is_file()) or bool(resolve(item.style.font_family)),
+                "variable": item.is_variable(),
             }
         if isinstance(item, ImageElement):
             source = QUrl.fromLocalFile(str(Path(item.path).resolve())).toString() if item.path else ""

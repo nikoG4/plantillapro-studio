@@ -183,7 +183,10 @@ class StudioTextPropertiesPanel(QWidget):
             field.sync_variable_template()
         else:
             field.template = self.template.toPlainText()
-        field.style.font_family = self.font_family.currentText().strip() or "Arial"
+        family = self.font_family.currentText().strip() or "Arial"
+        if family != field.style.font_family:
+            field.style.font_path = ""
+        field.style.font_family = family
         field.style.font_size = self.font_size.value()
         field.style.bold = self.bold.isChecked()
         field.style.italic = self.italic.isChecked()
