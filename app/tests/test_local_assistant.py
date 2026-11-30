@@ -106,3 +106,52 @@ def test_production_navigation(editor):
     propose(assistant, "production", {})
     assistant.apply()
     assert studio.mode == "production"
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_inference_interrupt_reaps_child(tmp_path, monkeypatch, cancelled):
+    import subprocess
+    from unittest.mock import MagicMock
+    from app.core import local_assistant
+
+    exe = tmp_path / "engine.exe"
+    model = tmp_path / "model.gguf"
+    exe.touch()
+    model.touch()
+    cancel = Event()
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.poll.return_value = None
+    def communicate(timeout=None):
+        if timeout is None:
+            return b"", b""
+        if cancelled:
+            cancel.set()
+        raise subprocess.TimeoutExpired("engine", timeout)
+    child.communicate.side_effect = communicate
+    launch = MagicMock(return_value=child)
+    monkeypatch.setattr(local_assistant.subprocess, "Popen", launch)
+    ticks = iter([0, 0, 2])
+    monkeypatch.setattr(local_assistant.time, "monotonic", lambda: next(ticks))
+    with pytest.raises(InterruptedError if cancelled else TimeoutError):
+        run_local(str(exe), str(model), "test", 2, cancel, timeout=1)
+    child.kill.assert_called_once()
+    assert child.communicate.call_args.args == ()
+    assert child.communicate.call_args.kwargs == {}
+    assert launch.call_args.kwargs["shell"] is False
+
+
+def test_inference_pre_cancel_does_not_launch(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from app.core import local_assistant
+    exe = tmp_path / "engine.exe"
+    model = tmp_path / "model.gguf"
+    exe.touch()
+    model.touch()
+    launch = MagicMock()
+    monkeypatch.setattr(local_assistant.subprocess, "Popen", launch)
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(InterruptedError):
+        run_local(str(exe), str(model), "test", 2, cancel)
+    launch.assert_not_called()
