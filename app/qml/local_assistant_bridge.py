@@ -40,6 +40,7 @@ class LocalAssistant(QObject):
         self._finished.connect(self._complete, Qt.ConnectionType.QueuedConnection)
         studio.projectChanged.connect(self._invalidate)
         studio.selectionChanged.connect(self._invalidate)
+        studio.modeChanged.connect(self._invalidate)
         app = QApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.shutdown)
@@ -125,11 +126,16 @@ class LocalAssistant(QObject):
             self.changed.emit()
             return
         self._plan = None
+        try:
+            prompt = build_prompt(request, self._context())
+        except Exception:
+            self._message = "No se pudo preparar el contexto del editor. Revisá el documento y volvé a intentar."
+            self.changed.emit()
+            return
         self._request_revision = self._revision
         self._cancel = threading.Event()
         self._busy = True
         self._message = "Procesando localmente… Podés continuar trabajando."
-        prompt = build_prompt(request, self._context())
         exe, model, threads, cancel = self._exe, self._model, self._threads, self._cancel
         self.changed.emit()
 
@@ -142,7 +148,13 @@ class LocalAssistant(QObject):
                 self._finished.emit(None, str(exc), time.monotonic() - started)
 
         self._worker = threading.Thread(target=work, name="PlantillaPro-BitNet", daemon=True)
-        self._worker.start()
+        try:
+            self._worker.start()
+        except RuntimeError:
+            self._worker = None
+            self._busy = False
+            self._message = "No se pudo iniciar la inferencia. Volvé a intentar."
+            self.changed.emit()
 
     @Slot()
     def cancel(self):

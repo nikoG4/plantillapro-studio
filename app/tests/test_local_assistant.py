@@ -190,3 +190,40 @@ def test_invalid_utf8_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(local_assistant.subprocess, "Popen", MagicMock(return_value=child))
     with pytest.raises(ValueError, match="UTF-8"):
         run_local(str(exe), str(model), "test", 2, Event())
+
+
+def test_mode_change_invalidates_proposal(editor):
+    studio, assistant = editor
+    propose(assistant, "add_field", {"name": "Alumno"})
+    studio.setMode("production")
+    assert not assistant.canApply
+    assistant.apply()
+    assert not studio.project.fields
+
+
+def test_context_failure_does_not_leave_assistant_busy(editor, monkeypatch):
+    studio, assistant = editor
+    monkeypatch.setattr(type(assistant), "ready", property(lambda self: True))
+    def fail():
+        raise ValueError("invalid context")
+    monkeypatch.setattr(assistant, "_context", fail)
+    propose(assistant, "add_field", {"name": "Alumno"})
+    assistant.submit("Agrega un campo")
+    assert not assistant.busy
+    assert not assistant.canApply
+    assert "contexto" in assistant.message
+    assert assistant._worker is None
+
+
+def test_worker_start_failure_recovers(editor, monkeypatch):
+    from app.qml import local_assistant_bridge
+    studio, assistant = editor
+    monkeypatch.setattr(type(assistant), "ready", property(lambda self: True))
+    def fail(self):
+        raise RuntimeError("thread unavailable")
+    monkeypatch.setattr(local_assistant_bridge.threading.Thread, "start", fail)
+    assistant.submit("Agrega un campo")
+    assert not assistant.busy
+    assert not assistant.canApply
+    assert assistant._worker is None
+    assert "iniciar" in assistant.message

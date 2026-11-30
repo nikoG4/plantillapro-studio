@@ -52,3 +52,5 @@ en la PC del usuario antes de distribuir el asistente.
 ## Identidad experimental
 
 Trazalio es el nombre de interfaz del asistente de PlantillaPro Studio, no del motor de inferencia. Combina trazo y una terminación distintiva. Se descartaron Plenia y Trazuno por usos comerciales existentes; una búsqueda web preliminar de Trazalio no mostró una coincidencia relevante de software. Esto no constituye una búsqueda registral ni autorización legal de marca. El nombre es provisional hasta esa revisión.
+
+Cambiar de modo (Diseño/Producción) invalida una propuesta pendiente, igual que cambiar la selección. Si falla la preparación del contexto o el inicio del hilo de inferencia, el panel vuelve al estado disponible sin aplicar cambios.
