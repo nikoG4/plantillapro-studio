@@ -19,6 +19,7 @@ def _classic_requested() -> bool:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("PlantillaPro Studio")
+    app.setApplicationVersion("1.0.1")
     app.setOrganizationName("PlantillaPro")
 
     icon_path = ROOT / "assets" / "plantillapro_logo.ico"
@@ -39,6 +40,11 @@ def main() -> int:
     if not engine.rootObjects():
         print("No se pudo cargar la interfaz QML. Usa --classic para abrir la interfaz anterior.", file=sys.stderr)
         return 2
+    if "--installer-smoke-test" in sys.argv:
+        app.processEvents()
+        for root in engine.rootObjects():
+            root.close()
+        return 0
     return app.exec()
 
 
