@@ -30,7 +30,7 @@ class LocalAssistant(QObject):
         self._model = os.environ.get("PLANTILLAPRO_BITNET_MODEL", self.settings.value("model", "", type=str))
         self._threads = max(1, min(4, self.settings.value("threads", 2, type=int)))
         self._busy = False
-        self._message = "Configura BitNet para comenzar. El modelo solo se carga al enviar una solicitud."
+        self._message = "Bienvenido a Trazalio. Configura BitNet para comenzar. El modelo solo se carga al enviar una solicitud."
         self._plan = None
         self._revision = 0
         self._request_revision = 0
@@ -275,7 +275,7 @@ class LocalAssistant(QObject):
         if self._preview is not None:
             self._preview.close()
         dialog = QDialog()
-        dialog.setWindowTitle("PlantillaPro · Vista previa de un documento")
+        dialog.setWindowTitle("Trazalio · Vista previa de un documento")
         layout = QVBoxLayout(dialog)
         info = QLabel("Primera fila disponible; campos sin datos aparecen entre corchetes. No imprime ni exporta.")
         info.setWordWrap(True)

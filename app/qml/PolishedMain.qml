@@ -85,7 +85,7 @@ ApplicationWindow {
 
     Dialog {
         id: assistantDialog
-        title: "Asistente IA local · experimental"
+        title: "Trazalio · Asistente local experimental"
         modal: false
         width: Math.min(560, root.width - 40)
         x: root.width - width - 24
@@ -97,7 +97,7 @@ ApplicationWindow {
             spacing: 10
             Text {
                 Layout.fillWidth: true
-                text: "BitNet 2B-4T · Sin servidor · CPU bajo demanda"
+                text: "Tu asistente de diseño · Sin servidor · CPU bajo demanda"
                 color: root.muted
                 wrapMode: Text.WordWrap
             }
@@ -193,7 +193,7 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
-            SoftButton { text: "Asistente IA"; onClicked: assistantDialog.open() }
+            SoftButton { text: "Trazalio"; onClicked: assistantDialog.open() }
             ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4() }
             ModernIconButton { iconKind: "open"; tip: "Abrir proyecto"; onClicked: studio.openProject() }
             ModernIconButton { iconKind: "save"; tip: "Guardar proyecto"; onClicked: studio.saveProject() }

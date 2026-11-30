@@ -1,4 +1,4 @@
-# Asistente IA local (experimental)
+# Trazalio — asistente IA local (experimental)
 
 Esta prueba se integra en la interfaz QML moderna (no en --classic ni QML legacy).
 No utiliza HTTP, API keys ni servicios externos. BitNet es un ejecutable hijo
@@ -15,7 +15,7 @@ un límite duro de porcentaje de CPU. No se han medido RAM ni latencia reales.
 2. Descargar el GGUF oficial de Microsoft BitNet-b1.58-2B-4T (i2_s) desde
    https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf .
    Mantener las DLL junto al ejecutable compilado.
-3. Ejecutar python main.py. Abrir Asistente IA y seleccionar Motor y Modelo.
+3. Ejecutar python main.py. Abrir Trazalio y seleccionar Motor y Modelo.
    Alternativamente configurar PLANTILLAPRO_BITNET_EXE y PLANTILLAPRO_BITNET_MODEL.
    Las rutas se guardan en QSettings; el modelo y binarios no se incluyen en Git.
 4. Abrir/crear un documento. Enviar una solicitud, revisar la acción exacta y
@@ -48,3 +48,7 @@ No se presupone que cualquier modelo GGUF o versión del CLI sea compatible.
 Pruebas automatizadas: python -m pytest app/tests/test_local_assistant.py
 La integración con el modelo real y el rendimiento en Windows deben verificarse
 en la PC del usuario antes de distribuir el asistente.
+
+## Identidad experimental
+
+Trazalio es el nombre de interfaz del asistente de PlantillaPro Studio, no del motor de inferencia. Combina trazo y una terminación distintiva. Se descartaron Plenia y Trazuno por usos comerciales existentes; una búsqueda web preliminar de Trazalio no mostró una coincidencia relevante de software. Esto no constituye una búsqueda registral ni autorización legal de marca. El nombre es provisional hasta esa revisión.
