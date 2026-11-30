@@ -1,0 +1,288 @@
+from __future__ import annotations
+
+import copy
+import os
+import threading
+import time
+from pathlib import Path
+
+from PIL.ImageQt import ImageQt
+from PySide6.QtCore import QObject, Property, QSettings, Signal, Slot, Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QVBoxLayout, QApplication
+
+from app.core.document_base import document_base_path
+from app.core.document_renderer import render_document
+from app.core.local_assistant import MUTATIONS, build_prompt, run_local
+from app.core.models import TextField
+from app.core.production import build_production_rows, production_errors
+
+
+class LocalAssistant(QObject):
+    changed = Signal()
+    _finished = Signal(object, str, float)
+
+    def __init__(self, studio, parent=None):
+        super().__init__(parent)
+        self.studio = studio
+        self.settings = QSettings("PlantillaPro", "LocalAssistant")
+        self._exe = os.environ.get("PLANTILLAPRO_BITNET_EXE", self.settings.value("exe", "", type=str))
+        self._model = os.environ.get("PLANTILLAPRO_BITNET_MODEL", self.settings.value("model", "", type=str))
+        self._threads = max(1, min(4, self.settings.value("threads", 2, type=int)))
+        self._busy = False
+        self._message = "Configura BitNet para comenzar. El modelo solo se carga al enviar una solicitud."
+        self._plan = None
+        self._revision = 0
+        self._request_revision = 0
+        self._cancel = threading.Event()
+        self._worker = None
+        self._preview = None
+        self._finished.connect(self._complete, Qt.ConnectionType.QueuedConnection)
+        studio.projectChanged.connect(self._invalidate)
+        studio.selectionChanged.connect(self._invalidate)
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.shutdown)
+
+    def _invalidate(self):
+        self._revision += 1
+        if self._plan is not None:
+            self._plan = None
+            self._message = "El editor cambió. Volvé a pedir la acción."
+            self.changed.emit()
+
+    @Property(bool, notify=changed)
+    def busy(self):
+        return self._busy
+
+    @Property(bool, notify=changed)
+    def ready(self):
+        return Path(self._exe).is_file() and Path(self._model).is_file() and self._model.lower().endswith(".gguf")
+
+    @Property(str, notify=changed)
+    def message(self):
+        return self._message
+
+    @Property(str, notify=changed)
+    def configSummary(self):
+        return (Path(self._exe).name if self._exe else "Sin motor") + " · " + (Path(self._model).name if self._model else "Sin modelo")
+
+    @Property(int, notify=changed)
+    def threads(self):
+        return self._threads
+
+    @Property(bool, notify=changed)
+    def canApply(self):
+        return self._plan is not None and not self._busy
+
+    @Slot(int)
+    def setThreads(self, value):
+        if not self._busy:
+            self._threads = max(1, min(4, value))
+            self.settings.setValue("threads", self._threads)
+            self.changed.emit()
+
+    @Slot()
+    def chooseEngine(self):
+        if self._busy:
+            return
+        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar llama-cli de BitNet", self._exe)
+        if path:
+            self._exe = path
+            self.settings.setValue("exe", path)
+            self.changed.emit()
+
+    @Slot()
+    def chooseModel(self):
+        if self._busy:
+            return
+        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar modelo BitNet", self._model, "Modelo GGUF (*.gguf)")
+        if path:
+            self._model = path
+            self.settings.setValue("model", path)
+            self.changed.emit()
+
+    def _context(self):
+        studio = self.studio
+        selected = studio.selectedData
+        # No student names, rows, document contents, file paths or image data.
+        return {
+            "mode": studio.mode, "dimensions": [studio.documentWidth, studio.documentHeight],
+            "field_names": [f.name[:40] for f in studio.project.fields[:10]],
+            "field_count": len(studio.project.fields),
+            "selected": {k: selected[k] for k in ("kind", "name", "fontSize", "locked") if k in selected},
+            "data_row_count": studio.dataRowCount, "columns": [str(c)[:40] for c in studio.dataColumns[:10]],
+            "production_warnings": production_errors(studio.project.fields[:10], studio.project.data)[:4],
+        }
+
+    @Slot(str)
+    def submit(self, request):
+        if self._busy:
+            return
+        request = request.strip()
+        if not request or len(request) > 600 or not self.ready:
+            self._message = "Escribí una solicitud de hasta 600 caracteres y configurá el motor y modelo."
+            self.changed.emit()
+            return
+        self._plan = None
+        self._request_revision = self._revision
+        self._cancel = threading.Event()
+        self._busy = True
+        self._message = "Procesando localmente… Podés continuar trabajando."
+        prompt = build_prompt(request, self._context())
+        exe, model, threads, cancel = self._exe, self._model, self._threads, self._cancel
+        self.changed.emit()
+
+        def work():
+            started = time.monotonic()
+            try:
+                result = run_local(exe, model, prompt, threads, cancel)
+                self._finished.emit(result, "", time.monotonic() - started)
+            except Exception as exc:
+                self._finished.emit(None, str(exc), time.monotonic() - started)
+
+        self._worker = threading.Thread(target=work, name="PlantillaPro-BitNet", daemon=True)
+        self._worker.start()
+
+    @Slot()
+    def cancel(self):
+        if self._busy:
+            self._cancel.set()
+            self._message = "Cancelando…"
+        else:
+            self._plan = None
+            self._message = "Solicitud descartada."
+        self.changed.emit()
+
+    @Slot()
+    def shutdown(self):
+        self._cancel.set()
+        if self._worker and self._worker.is_alive():
+            self._worker.join(2)
+
+    @Slot(object, str, float)
+    def _complete(self, plan, error, elapsed):
+        self._busy = False
+        self._plan = None
+        if self._cancel.is_set():
+            self._message = "Solicitud cancelada."
+        elif error:
+            self._message = "No se pudo interpretar la solicitud: " + error[:350]
+        elif self._revision != self._request_revision:
+            self._message = "El editor cambió durante la inferencia. Volvé a pedir la acción."
+        elif plan["action"] in ("help", "recommend"):
+            self._message = plan["message"]
+            if plan["action"] == "recommend":
+                warnings = production_errors(self.studio.project.fields, self.studio.project.data)
+                if warnings:
+                    self._message += "\n\nComprobaciones del editor:\n" + "\n".join(warnings[:5])
+            self._message += f"\n\n{elapsed:.1f} s · modelo descargado de RAM."
+        else:
+            self._plan = plan
+            self._message = plan["message"] + "\n\nAcción propuesta: " + self._describe(plan) + f"\n{elapsed:.1f} s · modelo descargado de RAM."
+        self.changed.emit()
+
+    def _describe(self, plan):
+        action, args = plan["action"], plan["args"]
+        labels = {
+            "add_field": "Crear campo variable", "add_text": "Crear texto fijo",
+            "rename_field": "Renombrar campo seleccionado", "set_font_size": "Cambiar tamaño de fuente",
+            "set_color": "Cambiar color", "center_field": "Centrar campo en la página",
+            "preview": "Mostrar vista previa", "production": "Abrir Producción",
+        }
+        return labels[action] + (": " + ", ".join(str(v) for v in args.values()) if args else "")
+
+    @Slot()
+    def apply(self):
+        plan = self._plan
+        if not plan or self._busy or self._revision != self._request_revision:
+            return
+        self._plan = None
+        try:
+            self._execute(plan)
+            self._message = "Acción realizada: " + self._describe(plan)
+        except Exception as exc:
+            self._message = "No se pudo aplicar: " + str(exc)
+        self.changed.emit()
+
+    def _execute(self, plan):
+        action, args = plan["action"], plan["args"]
+        studio = self.studio
+        if studio.mode == "welcome":
+            raise ValueError("Abrí o creá un documento primero.")
+        if action == "preview":
+            self._show_preview()
+            return
+        if action == "production":
+            studio.setMode("production")
+            return
+        if action not in MUTATIONS:
+            raise ValueError("Acción no permitida.")
+        item = studio._find_item(studio.selectedId)
+        if action not in ("add_field", "add_text"):
+            if not isinstance(item, TextField) or item.locked:
+                raise ValueError("Seleccioná un campo de texto desbloqueado.")
+        if action in ("add_field", "rename_field"):
+            key = studio._safe_key(args["name"])
+            if action == "add_field" or item.is_variable():
+                if any(f.is_variable() and f.variable_key() == key and (action == "add_field" or f.id != item.id)
+                       for f in studio.project.fields):
+                    raise ValueError("Ya existe un campo variable con ese nombre.")
+            if action == "add_field":
+                studio.addVariableText()
+                item = studio._find_item(studio.selectedId)
+            studio.setSelectedName(args["name"])
+            if item.is_variable():
+                # Preserve a valid old mapping when renaming, otherwise use the new key.
+                if action == "add_field" or item.source_column not in studio.dataColumns:
+                    item.source_column = item.variable_key()
+                studio.projectChanged.emit()
+            if action == "add_field":
+                self._fit_new_field(item)
+        elif action == "add_text":
+            studio.addStaticText()
+            studio.setSelectedText(args["text"])
+            self._fit_new_field(studio._find_item(studio.selectedId))
+        elif action == "set_font_size":
+            studio.setSelectedFontSize(args["size"])
+        elif action == "set_color":
+            studio.setSelectedColor(args["color"])
+        elif action == "center_field":
+            studio.moveItem(item.id, (studio.documentWidth - item.width) / 2,
+                            (studio.documentHeight - item.height) / 2)
+
+    def _fit_new_field(self, item):
+        studio = self.studio
+        studio.resizeItem(item.id, min(item.width, studio.documentWidth), min(item.height, studio.documentHeight))
+        studio.moveItem(item.id, max(0, min(item.x, studio.documentWidth - item.width)),
+                        max(0, min(item.y, studio.documentHeight - item.height)))
+
+    def _show_preview(self):
+        project = self.studio.project
+        width, height = project.document_size()
+        if width * height > 15_000_000:
+            raise ValueError("Vista previa experimental limitada a 15 megapíxeles.")
+        fields = copy.deepcopy(project.fields)
+        for field in fields:
+            field.number_count = 1
+        rows = build_production_rows(fields, project.data[:1])
+        row = rows[0]
+        for field in fields:
+            if field.is_variable() and not row.get(field.variable_key()):
+                row[field.variable_key()] = "[" + field.name + "]"
+        image = render_document(document_base_path(project), fields, row, project.elements)
+        image.thumbnail((1050, 700))
+        if self._preview is not None:
+            self._preview.close()
+        dialog = QDialog()
+        dialog.setWindowTitle("PlantillaPro · Vista previa de un documento")
+        layout = QVBoxLayout(dialog)
+        info = QLabel("Primera fila disponible; campos sin datos aparecen entre corchetes. No imprime ni exporta.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        label = QLabel()
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setPixmap(QPixmap.fromImage(ImageQt(image.convert("RGBA"))))
+        layout.addWidget(label)
+        self._preview = dialog
+        dialog.show()
