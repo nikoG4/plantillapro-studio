@@ -1,0 +1,95 @@
+name: Trazalio BitNet Windows x64
+on:
+  push:
+    branches: [feature/local-bitnet-assistant]
+    paths:
+      - '.github/workflows/bitnet-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bitnet-windows-x64
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    env:
+      BITNET_REF: 0b341e582afbf9e1011f24744b554c96a3477eb5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout pinned Microsoft BitNet
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/BitNet
+          ref: 0b341e582afbf9e1011f24744b554c96a3477eb5
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Generate official x86 kernels and configure AVX2 CPU build
+        working-directory: upstream
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python utils/codegen_tl2.py --model bitnet_b1_58-3B --BM 160,320,320 --BK 96,96,96 --bm 32,32,32
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel generation failed' }
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBITNET_X86_TL2=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF -DGGML_AVX_VNNI=OFF -DGGML_OPENMP=OFF -DGGML_CUDA=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed' }
+          cmake --build build --config Release --target llama-cli --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'BitNet compilation failed' }
+      - name: Stage portable engine and verify CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engine = New-Item -ItemType Directory -Force package/trazalio/engine
+          $bin = Resolve-Path upstream/build/bin/Release
+          Copy-Item "$bin/llama-cli.exe" $engine
+          Get-ChildItem $bin -Filter *.dll | Copy-Item -Destination $engine
+          Copy-Item upstream/LICENSE "$engine/LICENSE-BitNet.txt"
+          Copy-Item upstream/3rdparty/llama.cpp/LICENSE "$engine/LICENSE-llama.cpp.txt"
+          git -C upstream rev-parse HEAD | Set-Content "$engine/UPSTREAM-COMMIT.txt"
+          git -C upstream submodule status --recursive | Add-Content "$engine/UPSTREAM-COMMIT.txt"
+          # PowerShell environment variables containing parentheses require braces.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products * -property installationPath
+          if ($vs) {
+            $redist = Get-ChildItem "$vs/VC/Redist/MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+            if ($redist) {
+              Get-ChildItem "$($redist.FullName)/x64" -Directory -Filter 'Microsoft.VC*.CRT' | ForEach-Object {
+                Get-ChildItem $_.FullName -Filter *.dll | Copy-Item -Destination $engine -Force
+              }
+            }
+          }
+          & "$engine/llama-cli.exe" --help 2>&1 | Out-File package/cli-help.txt -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI failed to start' }
+          Get-ChildItem $engine -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-File package/engine-sha256.txt -Width 220
+      - name: Upload verified engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trazalio-BitNet-Windows-x64-AVX2
+          path: package/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Download official model and smoke test inference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $model = Join-Path $env:RUNNER_TEMP 'ggml-model-i2_s.gguf'
+          curl.exe --fail --location --retry 3 --output $model https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf/resolve/main/ggml-model-i2_s.gguf
+          if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
+          $exe = (Resolve-Path package/trazalio/engine/llama-cli.exe).Path
+          $prompt = 'User: Say hello.<|eot_id|>Assistant: '
+          & $exe -m $model -p $prompt -t 2 -tb 2 -c 512 -n 8 -ngl 0 --temp 0 --no-display-prompt 2>&1 | Out-File package/inference-smoke.txt -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Inference smoke test failed' }
+      - name: Upload inference log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trazalio-BitNet-inference-log
+          path: package/inference-smoke.txt
+          if-no-files-found: ignore
