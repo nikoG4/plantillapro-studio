@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from typing import Iterable
@@ -8,6 +7,7 @@ from typing import Iterable
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from .models import FieldStyle, TextField
+from .fonts import resolve, open_face
 
 VARIABLE_RE = re.compile(r"{{\s*([a-zA-Z0-9_ -]+)\s*}}")
 
@@ -74,6 +74,7 @@ def _draw_field(image: Image.Image, field: TextField, row: dict[str, str]) -> No
                 break
             font_size -= 1
             font = load_font(style, font_size)
+        lines = _layout_text(text, font, field.width - 2 * style.padding, style)
     _draw_lines(draw, box, lines, font, style)
     if style.print_border:
         draw.rectangle(box, outline=style.border_color, width=2)
@@ -88,49 +89,24 @@ def _draw_field(image: Image.Image, field: TextField, row: dict[str, str]) -> No
 
 
 def load_font(style: FieldStyle, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    candidates: list[str] = []
     if style.font_path:
-        candidates.append(style.font_path)
-
-    family = style.font_family.lower().replace(" ", "")
-    windows_name_map = {
-        "arial": "arialbd.ttf" if style.bold else "arial.ttf",
-        "calibri": "calibrib.ttf" if style.bold else "calibri.ttf",
-        "segoeui": "segoeuib.ttf" if style.bold else "segoeui.ttf",
-        "timesnewroman": "timesbd.ttf" if style.bold else "times.ttf",
-        "couriernew": "courbd.ttf" if style.bold else "cour.ttf",
-        "verdana": "verdanab.ttf" if style.bold else "verdana.ttf",
-        "tahoma": "tahomabd.ttf" if style.bold else "tahoma.ttf",
-        "georgia": "georgiab.ttf" if style.bold else "georgia.ttf",
-        "trebuchetms": "trebucbd.ttf" if style.bold else "trebuc.ttf",
-        "comicsansms": "comicbd.ttf" if style.bold else "comic.ttf",
-    }
-    windows_fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
-    names = [windows_name_map.get(family, ""), "arialbd.ttf" if style.bold else "arial.ttf", "calibri.ttf", "segoeui.ttf"]
-    candidates.extend(str(windows_fonts / name) for name in names if name)
-
-    scalable_fallbacks = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if style.bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if style.bold else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if style.bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if style.bold else "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial Bold.ttf" if style.bold else "/Library/Fonts/Arial.ttf",
-    ]
-    candidates.extend(scalable_fallbacks)
-
-    for path in candidates:
         try:
-            if path and Path(path).exists():
-                return ImageFont.truetype(path, size=size)
+            return ImageFont.truetype(style.font_path, size=size)
+        except (OSError, ValueError):
+            pass
+    for family in (style.font_family, "Arial", "Liberation Sans", "DejaVu Sans"):
+        face = resolve(family, style.bold, style.italic)
+        if face:
+            try:
+                return open_face(face, size)
+            except (OSError, ValueError):
+                continue
+    for name in ("DejaVuSans.ttf", "Arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size=size)
         except OSError:
             continue
-
-    for bundled_name in (["DejaVuSans-Bold.ttf", "DejaVuSans.ttf"] if style.bold else ["DejaVuSans.ttf"]):
-        try:
-            return ImageFont.truetype(bundled_name, size=size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
+    return ImageFont.load_default(size=size)
 
 
 def _layout_text(text: str, font: ImageFont.ImageFont, max_width: int, style: FieldStyle) -> list[str]:
