@@ -353,7 +353,7 @@ ApplicationWindow {
                                                 ColumnLayout { Layout.fillWidth:true;spacing:1;Text{text:modelData.name;color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold};Text{text:"Campo variable";color:root.muted;font.pixelSize:10} }
                                                 ComboBox { model:["Lista / columna","Numeración automática"]; currentIndex:modelData.source === "numbering" ? 1 : 0; onActivated:studio.setVariableSource(modelData.id,index===1?"numbering":"column") }
                                             }
-                                            RowLayout { visible:modelData.source !== "numbering";Layout.fillWidth:true;Text{text:"Columna";color:root.muted;font.pixelSize:11};ComboBox{Layout.fillWidth:true;model:modelData.columns;currentIndex:Math.max(0,modelData.columns.indexOf(modelData.column));onActivated:studio.setVariableColumn(modelData.id,currentText)} }
+                                            RowLayout { visible:modelData.source !== "numbering";Layout.fillWidth:true;Text{text:"Columna";color:root.muted;font.pixelSize:11};ComboBox{Layout.fillWidth:true;model:modelData.columns;currentIndex:modelData.columns.indexOf(modelData.column);onActivated:studio.setVariableColumn(modelData.id,currentText)} }
                                             GridLayout { visible:modelData.source === "numbering";columns:4;Layout.fillWidth:true;columnSpacing:8;rowSpacing:6
                                                 Text{text:"Inicio";color:root.muted;font.pixelSize:10};Text{text:"Incremento";color:root.muted;font.pixelSize:10};Text{text:"Dígitos";color:root.muted;font.pixelSize:10};Text{text:"Cantidad";color:root.muted;font.pixelSize:10}
                                                 FieldBox{text:String(modelData.start);Layout.fillWidth:true;onEditingFinished:studio.setNumberSetting(modelData.id,"start",text)}
@@ -375,9 +375,57 @@ ApplicationWindow {
                             ColumnLayout { anchors.fill:parent;anchors.margins:16;spacing:12
                                 Text{text:"Datos";color:root.ink;font.pixelSize:18;font.weight:Font.Bold}
                                 Text{text:studio.dataRowCount+" filas cargadas";color:root.muted;font.pixelSize:11}
-                                RowLayout { ModernIconButton{iconKind:"data";tip:"Importar CSV / Excel";onClicked:studio.importData()};ModernIconButton{iconKind:"plus";tip:"Agregar fila";onClicked:studio.addEmptyDataRow()};Item{Layout.fillWidth:true} }
-                                ListView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:studio.dataPreview;spacing:5
-                                    delegate:Rectangle{required property string modelData;required property int index;width:ListView.view.width;height:40;radius:9;color:"#f8fafc";RowLayout{anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:6;Text{text:modelData;Layout.fillWidth:true;color:root.ink;font.pixelSize:11;elide:Text.ElideRight};ModernIconButton{iconKind:"trash";tip:"Eliminar fila";implicitWidth:30;implicitHeight:30;onClicked:studio.deleteDataRow(index)}}}
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    ModernSelect { id: csvMode; Layout.fillWidth: true; model: ["CSV: automático", "Con encabezados", "Sin encabezados"] }
+                                    ModernIconButton { iconKind:"data"; tip:"Importar CSV / Excel / TXT"; onClicked: studio.importDataMode(["auto","header","no_header"][csvMode.currentIndex]) }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PrimaryButton { text:"Agregar fila"; iconKind:"plus"; secondary:true; Layout.fillWidth:true; onClicked:studio.addEmptyDataRow() }
+                                    PrimaryButton { text:"Limpiar filas"; iconKind:"trash"; secondary:true; Layout.fillWidth:true; enabled:studio.dataRowCount>0; onClicked:clearRowsDialog.open() }
+                                }
+                                Dialog {
+                                    id: clearRowsDialog
+                                    title: "Limpiar todas las filas"
+                                    modal: true
+                                    anchors.centerIn: parent
+                                    standardButtons: Dialog.Yes | Dialog.No
+                                    contentItem: Text { text:"Se eliminarán los datos cargados. El diseño y los campos se conservarán."; wrapMode:Text.WordWrap; width:300; color:root.ink }
+                                    onAccepted: studio.clearDataRows()
+                                }
+                                ListView {
+                                    Layout.fillWidth:true; Layout.fillHeight:true; clip:true; model:studio.dataRowCount; spacing:8
+                                    delegate: Rectangle {
+                                        id: dataRow
+                                        required property int index
+                                        width:ListView.view.width; height:rowContent.implicitHeight+20; radius:9; color:"#f8fafc"
+                                        ColumnLayout {
+                                            id:rowContent
+                                            anchors.left:parent.left; anchors.right:parent.right; anchors.top:parent.top; anchors.margins:10
+                                            spacing:5
+                                            RowLayout {
+                                                Layout.fillWidth:true
+                                                Text { text:"Fila "+(dataRow.index+1); color:root.muted; font.pixelSize:11; Layout.fillWidth:true }
+                                                ModernIconButton { iconKind:"trash"; tip:"Eliminar fila"; implicitWidth:30; implicitHeight:30; onClicked:studio.deleteDataRow(dataRow.index) }
+                                            }
+                                            Repeater {
+                                                model:studio.dataColumns
+                                                delegate: RowLayout {
+                                                    required property string modelData
+                                                    Layout.fillWidth:true
+                                                    Text { text:modelData; color:root.muted; font.pixelSize:11; Layout.preferredWidth:85; elide:Text.ElideRight }
+                                                    FieldBox {
+                                                        objectName:"productionCell_"+dataRow.index+"_"+modelData
+                                                        Layout.fillWidth:true
+                                                        text: String((studio.dataRows[dataRow.index] || {})[modelData] || "")
+                                                        placeholderText:"Escribir valor"
+                                                        onTextEdited: studio.setDataCell(dataRow.index,modelData,text)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 Rectangle{Layout.fillWidth:true;height:1;color:root.border}
                                 Text{text:"Resumen";color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold}
