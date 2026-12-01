@@ -236,6 +236,8 @@ ApplicationWindow {
                             id: objectItem
                             required property var elementData
                             readonly property var modelData: elementData
+                            objectName: "canvasElement_" + modelData.id
+                            property bool showImageHandles: modelData.kind === "image" && studio.selectedId === modelData.id && !Boolean(modelData.locked)
                             property bool imageStretchPreview: false
                             property var resizePreview: null
                             x: (resizePreview ? resizePreview.x : modelData.x) * workspace.docScale
@@ -247,9 +249,9 @@ ApplicationWindow {
                             Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; cache: true; smooth: true; fillMode: objectItem.imageStretchPreview || modelData.fitMode === "stretch" ? Image.Stretch : (modelData.fitMode === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop); asynchronous: true }
                             Image { objectName: "fieldTextPreview"; anchors.fill: parent; visible: modelData.kind === "text" || modelData.kind === "variable"; source: modelData.textPreview || ""; fillMode: Image.Stretch; smooth: true; asynchronous: false }
                             Rectangle { anchors.fill: parent; color:"transparent"; border.width: studio.selectedId === modelData.id ? 2 : 0; border.color: root.primary; radius: 4 }
-                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: { studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale); objectItem.x = Qt.binding(function(){ return objectItem.modelData.x*workspace.docScale }); objectItem.y = Qt.binding(function(){ return objectItem.modelData.y*workspace.docScale }) } }
+                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: { studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale); objectItem.x = Qt.binding(function(){ return (objectItem.resizePreview ? objectItem.resizePreview.x : objectItem.modelData.x)*workspace.docScale }); objectItem.y = Qt.binding(function(){ return (objectItem.resizePreview ? objectItem.resizePreview.y : objectItem.modelData.y)*workspace.docScale }) } }
                             Repeater {
-                                model: ["nw","n","ne","e","se","s","sw","w"]
+                                model: objectItem.showImageHandles ? ["nw","n","ne","e","se","s","sw","w"] : []
                                 delegate: Rectangle {
                                     id: imageHandle
                                     required property string modelData
