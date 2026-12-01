@@ -237,7 +237,7 @@ ApplicationWindow {
                             required property var modelData
                             property bool imageStretchPreview: false
                             x: modelData.x * workspace.docScale; y: modelData.y * workspace.docScale
-                            width: Math.max(8, modelData.width * workspace.docScale); height: Math.max(8, modelData.height * workspace.docScale)
+                            width: Math.max(modelData.kind === "image" ? 1 : 8, modelData.width * workspace.docScale); height: Math.max(modelData.kind === "image" ? 1 : 8, modelData.height * workspace.docScale)
                             rotation: -Number(modelData.rotation || 0); opacity: Number(modelData.opacity === undefined ? 1 : modelData.opacity); z: Number(modelData.z || 0)
                             Rectangle { anchors.fill: parent; visible: modelData.kind === "shape"; color: modelData.fillColor || "#eef2ff"; border.color: modelData.strokeColor || "#c7d2fe"; border.width: Math.max(0, Number(modelData.strokeWidth || 0)*workspace.docScale); radius: modelData.shapeType === "ellipse" ? width/2 : Math.min(20, Number(modelData.cornerRadius || 0)*workspace.docScale) }
                             Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; fillMode: objectItem.imageStretchPreview || modelData.fitMode === "stretch" ? Image.Stretch : (modelData.fitMode === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop); asynchronous: true }
@@ -267,10 +267,10 @@ ApplicationWindow {
                                         property real deltaX:0
                                         property real deltaY:0
                                         function resetPreview() {
-                                            objectItem.x = objectItem.modelData.x * workspace.docScale
-                                            objectItem.y = objectItem.modelData.y * workspace.docScale
-                                            objectItem.width = Math.max(8, objectItem.modelData.width * workspace.docScale)
-                                            objectItem.height = Math.max(8, objectItem.modelData.height * workspace.docScale)
+                                            objectItem.x = Qt.binding(function() { return objectItem.modelData.x * workspace.docScale })
+                                            objectItem.y = Qt.binding(function() { return objectItem.modelData.y * workspace.docScale })
+                                            objectItem.width = Qt.binding(function() { return Math.max(1,objectItem.modelData.width * workspace.docScale) })
+                                            objectItem.height = Qt.binding(function() { return Math.max(1,objectItem.modelData.height * workspace.docScale) })
                                             objectItem.imageStretchPreview = false
                                         }
                                         onPressed: function(m) {
@@ -288,8 +288,8 @@ ApplicationWindow {
                                             if (g.width === undefined) return
                                             objectItem.x = g.x*scaleAtPress
                                             objectItem.y = g.y*scaleAtPress
-                                            objectItem.width = Math.max(8,g.width*scaleAtPress)
-                                            objectItem.height = Math.max(8,g.height*scaleAtPress)
+                                            objectItem.width = Math.max(1,g.width*scaleAtPress)
+                                            objectItem.height = Math.max(1,g.height*scaleAtPress)
                                             objectItem.imageStretchPreview = imageHandle.modelData.length === 1
                                         }
                                         onReleased: {
