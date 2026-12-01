@@ -231,26 +231,30 @@ ApplicationWindow {
                     Rectangle { anchors.fill: parent; color: studio.documentTransparent ? "#ffffff" : studio.documentBackground; border.width: 1; border.color: "#d7dce5" }
                     Image { anchors.fill: parent; source: studio.backgroundSource; visible: source.toString().length > 0; fillMode: Image.Stretch; asynchronous: true }
                     Repeater {
-                        model: studio.elements
+                        model: studio.canvasModel
                         delegate: Item {
                             id: objectItem
-                            required property var modelData
+                            required property var elementData
+                            readonly property var modelData: elementData
                             property bool imageStretchPreview: false
-                            x: modelData.x * workspace.docScale; y: modelData.y * workspace.docScale
-                            width: Math.max(modelData.kind === "image" ? 1 : 8, modelData.width * workspace.docScale); height: Math.max(modelData.kind === "image" ? 1 : 8, modelData.height * workspace.docScale)
+                            property var resizePreview: null
+                            x: (resizePreview ? resizePreview.x : modelData.x) * workspace.docScale
+                            y: (resizePreview ? resizePreview.y : modelData.y) * workspace.docScale
+                            width: Math.max(modelData.kind === "image" ? 1 : 8, (resizePreview ? resizePreview.width : modelData.width) * workspace.docScale)
+                            height: Math.max(modelData.kind === "image" ? 1 : 8, (resizePreview ? resizePreview.height : modelData.height) * workspace.docScale)
                             rotation: -Number(modelData.rotation || 0); opacity: Number(modelData.opacity === undefined ? 1 : modelData.opacity); z: Number(modelData.z || 0)
                             Rectangle { anchors.fill: parent; visible: modelData.kind === "shape"; color: modelData.fillColor || "#eef2ff"; border.color: modelData.strokeColor || "#c7d2fe"; border.width: Math.max(0, Number(modelData.strokeWidth || 0)*workspace.docScale); radius: modelData.shapeType === "ellipse" ? width/2 : Math.min(20, Number(modelData.cornerRadius || 0)*workspace.docScale) }
-                            Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; fillMode: objectItem.imageStretchPreview || modelData.fitMode === "stretch" ? Image.Stretch : (modelData.fitMode === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop); asynchronous: true }
+                            Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; cache: true; smooth: true; fillMode: objectItem.imageStretchPreview || modelData.fitMode === "stretch" ? Image.Stretch : (modelData.fitMode === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop); asynchronous: true }
                             Image { objectName: "fieldTextPreview"; anchors.fill: parent; visible: modelData.kind === "text" || modelData.kind === "variable"; source: modelData.textPreview || ""; fillMode: Image.Stretch; smooth: true; asynchronous: false }
                             Rectangle { anchors.fill: parent; color:"transparent"; border.width: studio.selectedId === modelData.id ? 2 : 0; border.color: root.primary; radius: 4 }
-                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale) }
+                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: { studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale); objectItem.x = Qt.binding(function(){ return objectItem.modelData.x*workspace.docScale }); objectItem.y = Qt.binding(function(){ return objectItem.modelData.y*workspace.docScale }) } }
                             Repeater {
-                                model: objectItem.modelData.kind === "image" && studio.selectedId === objectItem.modelData.id && !Boolean(objectItem.modelData.locked)
-                                       ? ["nw","n","ne","e","se","s","sw","w"] : []
+                                model: ["nw","n","ne","e","se","s","sw","w"]
                                 delegate: Rectangle {
                                     id: imageHandle
                                     required property string modelData
                                     objectName: "imageResizeHandle_" + modelData
+                                    visible: objectItem.modelData.kind === "image" && studio.selectedId === objectItem.modelData.id && !Boolean(objectItem.modelData.locked)
                                     width:12; height:12; radius:3; color:"white"; border.width:2; border.color:root.primary; z:100
                                     property int hx: modelData.indexOf("w") >= 0 ? -1 : (modelData.indexOf("e") >= 0 ? 1 : 0)
                                     property int hy: modelData.indexOf("n") >= 0 ? -1 : (modelData.indexOf("s") >= 0 ? 1 : 0)
@@ -267,10 +271,7 @@ ApplicationWindow {
                                         property real deltaX:0
                                         property real deltaY:0
                                         function resetPreview() {
-                                            objectItem.x = Qt.binding(function() { return objectItem.modelData.x * workspace.docScale })
-                                            objectItem.y = Qt.binding(function() { return objectItem.modelData.y * workspace.docScale })
-                                            objectItem.width = Qt.binding(function() { return Math.max(1,objectItem.modelData.width * workspace.docScale) })
-                                            objectItem.height = Qt.binding(function() { return Math.max(1,objectItem.modelData.height * workspace.docScale) })
+                                            objectItem.resizePreview = null
                                             objectItem.imageStretchPreview = false
                                         }
                                         onPressed: function(m) {
@@ -286,22 +287,22 @@ ApplicationWindow {
                                             deltaY = (p.y-origin.y)/scaleAtPress
                                             var g = studio.imageResizeGeometry(objectItem.modelData.id,imageHandle.modelData,deltaX,deltaY)
                                             if (g.width === undefined) return
-                                            objectItem.x = g.x*scaleAtPress
-                                            objectItem.y = g.y*scaleAtPress
-                                            objectItem.width = Math.max(1,g.width*scaleAtPress)
-                                            objectItem.height = Math.max(1,g.height*scaleAtPress)
-                                            objectItem.imageStretchPreview = imageHandle.modelData.length === 1
+                                            objectItem.resizePreview = g
+                                            objectItem.imageStretchPreview = imageHandle.modelData.length === 1 && (g.width !== objectItem.modelData.width || g.height !== objectItem.modelData.height)
                                         }
-                                        onReleased: {
-                                            resetPreview()
+                                        onReleased: function(m) {
+                                            var p = mapToItem(artboard,m.x,m.y)
+                                            deltaX = (p.x-origin.x)/scaleAtPress
+                                            deltaY = (p.y-origin.y)/scaleAtPress
                                             studio.commitImageResize(objectItem.modelData.id,imageHandle.modelData,deltaX,deltaY)
+                                            resetPreview()
                                         }
                                         onCanceled: resetPreview()
                                     }
                                 }
                             }
                             Rectangle { visible: modelData.kind !== "image" && studio.selectedId === modelData.id && !Boolean(modelData.locked); width: 12; height: 12; radius: 6; color: "white"; border.width: 2; border.color: root.primary; x: objectItem.width-width/2; y: objectItem.height-height/2; z: 100
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.SizeFDiagCursor; property real sw:0; property real sh:0; property real sx:0; property real sy:0; onPressed:function(m){sw=objectItem.width;sh=objectItem.height;sx=m.x;sy=m.y}; onPositionChanged:function(m){if(!pressed)return;objectItem.width=Math.max(24,sw+m.x-sx);objectItem.height=Math.max(24,sh+m.y-sy)}; onReleased: studio.resizeItem(modelData.id, objectItem.width/workspace.docScale, objectItem.height/workspace.docScale) }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.SizeFDiagCursor; property real sw:0; property real sh:0; property real sx:0; property real sy:0; onPressed:function(m){sw=objectItem.width;sh=objectItem.height;sx=m.x;sy=m.y}; onPositionChanged:function(m){if(!pressed)return;objectItem.width=Math.max(24,sw+m.x-sx);objectItem.height=Math.max(24,sh+m.y-sy)}; onReleased: { studio.resizeItem(modelData.id, objectItem.width/workspace.docScale, objectItem.height/workspace.docScale); objectItem.width = Qt.binding(function(){ return Math.max(8,objectItem.modelData.width*workspace.docScale) }); objectItem.height = Qt.binding(function(){ return Math.max(8,objectItem.modelData.height*workspace.docScale) }) } }
                             }
                         }
                     }
