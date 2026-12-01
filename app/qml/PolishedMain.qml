@@ -82,6 +82,32 @@ ApplicationWindow {
         border.color: root.border
     }
 
+    Dialog {
+        id: updateDialog
+        title: "Configuración · Actualizaciones"
+        modal: true
+        width: Math.min(460,root.width-40)
+        anchors.centerIn: parent
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text { text:"Versión instalada: "+updates.version; color:root.ink; font.weight:Font.DemiBold }
+            Text { text:"Canal de actualizaciones"; color:root.muted }
+            ModernSelect {
+                Layout.fillWidth:true
+                model:["Estable","Beta experimental"]
+                currentIndex:updates.channel === "beta" ? 1 : 0
+                onActivated:updates.setChannel(index === 1 ? "beta" : "stable")
+            }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:"El canal estable no incluye IA experimental. Beta puede contener errores. Elige el instalador y ejecútalo manualmente." }
+            PrimaryButton { text:"Buscar versiones"; Layout.fillWidth:true; enabled:!updates.busy; onClicked:updates.checkNow() }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.ink; text:updates.status }
+            PrimaryButton { text:"Descargar instalador"; Layout.fillWidth:true; enabled:updates.available; onClicked:updates.download() }
+            SoftButton { text:"Ver SHA-256"; enabled:updates.available; onClicked:updates.checksum() }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:"Instaladores sin firma digital. Verifica el checksum antes de ejecutar." }
+        }
+    }
+
     header: Rectangle {
         height: 70
         color: "#ffffff"
@@ -111,6 +137,7 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
+            SoftButton { text:"Actualizaciones"; onClicked:updateDialog.open() }
             ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4() }
             ModernIconButton { iconKind: "open"; tip: "Abrir proyecto"; onClicked: studio.openProject() }
             ModernIconButton { iconKind: "save"; tip: "Guardar proyecto"; onClicked: studio.saveProject() }

@@ -156,7 +156,7 @@ jobs:
       - name: Generate installer checksum
         shell: pwsh
         run: |
-          $setup = Get-Item "artifacts/PlantillaProStudio-v1.0.1-Setup-x64.exe"
+          $setup = Get-Item "artifacts/PlantillaProStudio-v1.0.2-Setup-x64.exe"
           $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
           "$hash  $($setup.Name)" | Set-Content -Encoding ascii artifacts/SHA256SUMS.txt
 
@@ -171,7 +171,7 @@ jobs:
           name: PlantillaProStudio-windows-validation
           path: |
             artifacts/PlantillaProStudio-ci-windows-x64.zip
-            artifacts/PlantillaProStudio-v1.0.1-Setup-x64.exe
+            artifacts/PlantillaProStudio-v1.0.2-Setup-x64.exe
             artifacts/SHA256SUMS.txt
             artifacts/installer-verification.txt
             artifacts/installer-*.log
@@ -181,15 +181,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  publish-v1-0-1:
-    name: Publish verified v1.0.1 installer
+  publish-v1-0-2:
+    name: Publish verified v1.0.2 installer
     needs: [tests-and-visuals, windows-build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: publish-plantillapro-v1.0.1
+      group: publish-plantillapro-v1.0.2
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -204,19 +204,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v1.0.1 >/dev/null 2>&1; then
-            echo "v1.0.1 already exists; not replacing assets."
+          if gh release view v1.0.2 >/dev/null 2>&1; then
+            echo "v1.0.2 already exists; not replacing assets."
             exit 0
           fi
-          if git ls-remote --exit-code --tags origin refs/tags/v1.0.1 >/dev/null; then
+          if git ls-remote --exit-code --tags origin refs/tags/v1.0.2 >/dev/null; then
             echo "Tag already exists without release; refusing to publish." >&2
             exit 1
           fi
           test -f verified/installer-verification.txt
           (cd verified && sha256sum -c SHA256SUMS.txt)
-          gh release create v1.0.1 \
+          gh release create v1.0.2 \
             --target "$GITHUB_SHA" \
-            --title "PlantillaPro Studio v1.0.1" \
-            --notes-file RELEASE_NOTES_v1.0.1.md \
-            verified/PlantillaProStudio-v1.0.1-Setup-x64.exe \
+            --title "PlantillaPro Studio v1.0.2" \
+            --notes-file RELEASE_NOTES_v1.0.2.md \
+            verified/PlantillaProStudio-v1.0.2-Setup-x64.exe \
             verified/SHA256SUMS.txt
