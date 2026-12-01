@@ -27,6 +27,7 @@ from app.core.project_io import load_project, save_project
 
 class StudioBridge(QObject):
     projectChanged = Signal()
+    dataValuesChanged = Signal()
     selectionChanged = Signal()
     modeChanged = Signal()
     toast = Signal(str)
@@ -37,6 +38,7 @@ class StudioBridge(QObject):
         self._selected_id = ""
         self._mode = "welcome"
         self._current_path = ""
+        self.projectChanged.connect(self.dataValuesChanged.emit)
 
     # ---- high level state -------------------------------------------------
     @Property(str, notify=modeChanged)
@@ -84,7 +86,7 @@ class StudioBridge(QObject):
 
     @Property("QVariantList", notify=projectChanged)
     def variableMappings(self) -> list[dict[str, Any]]:
-        columns = source_columns(self.project.data)
+        columns = self.dataColumns
         result: list[dict[str, Any]] = []
         for field in variable_fields(self.project.fields):
             result.append({
@@ -105,9 +107,34 @@ class StudioBridge(QObject):
 
     @Property("QVariantList", notify=projectChanged)
     def dataColumns(self) -> list[str]:
-        return source_columns(self.project.data)
+        return list(dict.fromkeys(source_columns(self.project.data) + self._mapped_columns())) or ["nombre"]
 
-    @Property("QVariantList", notify=projectChanged)
+    def _mapped_columns(self) -> list[str]:
+        return list(dict.fromkeys(
+            field.source_column or field.variable_key()
+            for field in variable_fields(self.project.fields)
+            if field.production_source == "column"
+        ))
+
+    @Property("QVariantList", notify=dataValuesChanged)
+    def dataRows(self) -> list[dict[str, str]]:
+        return [dict(row) for row in self.project.data]
+
+    @Slot(int, str, str)
+    def setDataCell(self, index: int, column: str, value: str) -> None:
+        if 0 <= index < len(self.project.data) and column in self.dataColumns:
+            row = self.project.data[index]
+            if row.get(column) != value:
+                row[column] = value
+                self.dataValuesChanged.emit()
+
+    @Slot()
+    def clearDataRows(self) -> None:
+        self.project.data.clear()
+        self.projectChanged.emit()
+
+
+    @Property("QVariantList", notify=dataValuesChanged)
     def dataPreview(self) -> list[str]:
         columns = source_columns(self.project.data)
         result: list[str] = []
@@ -438,7 +465,10 @@ class StudioBridge(QObject):
             return
         item.name = name.strip() or item.name
         if isinstance(item, TextField) and item.is_variable():
+            old_key = item.variable_key()
             item.variable_name = self._safe_key(item.name)
+            if not item.source_column or (item.source_column == old_key and old_key not in source_columns(self.project.data)):
+                item.source_column = item.variable_name
             item.sync_variable_template()
         self.projectChanged.emit()
         self.selectionChanged.emit()
@@ -524,15 +554,24 @@ class StudioBridge(QObject):
     # ---- production -------------------------------------------------------
     @Slot()
     def importData(self) -> None:
+        self.importDataMode("auto")
+
+    @Slot(str)
+    def importDataMode(self, mode: str) -> None:
+        if mode not in {"auto", "header", "no_header"}:
+            return
         path, _ = QFileDialog.getOpenFileName(None, "Importar datos", "", "Datos (*.xlsx *.csv *.txt)")
         if not path:
             return
         try:
-            self.project.data = load_data_file(path)
-            columns = source_columns(self.project.data)
-            for field in variable_fields(self.project.fields):
-                if field.production_source == "column" and (not field.source_column or field.source_column not in columns):
-                    field.source_column = columns[0] if columns else field.variable_key()
+            header = {"auto": None, "header": True, "no_header": False}[mode]
+            rows = load_data_file(path, header, self._mapped_columns())
+            self.project.data = rows
+            columns = source_columns(rows)
+            mapped = [field for field in variable_fields(self.project.fields)
+                      if field.production_source == "column"]
+            if len(mapped) == 1 and len(columns) == 1:
+                mapped[0].source_column = columns[0]
             self.projectChanged.emit()
             self.toast.emit(f"Datos importados: {len(self.project.data)} filas")
         except Exception as exc:
@@ -540,7 +579,7 @@ class StudioBridge(QObject):
 
     @Slot()
     def addEmptyDataRow(self) -> None:
-        columns = source_columns(self.project.data) or ["nombre"]
+        columns = self.dataColumns
         self.project.data.append({column: "" for column in columns})
         self.projectChanged.emit()
 
@@ -557,9 +596,8 @@ class StudioBridge(QObject):
             return
         field.production_source = source
         if source == "column":
-            columns = source_columns(self.project.data)
-            if columns and field.source_column not in columns:
-                field.source_column = columns[0]
+            if not field.source_column:
+                field.source_column = field.variable_key()
         self.projectChanged.emit()
 
     @Slot(str, str)
