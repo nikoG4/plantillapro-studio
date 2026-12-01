@@ -56,3 +56,46 @@ def test_image_handles_and_inspector_at_minimum_window_height():
         assert inspector.property("contentWidth") > 0
     finally:
         root.close()
+
+
+def test_canvas_keeps_image_delegate_when_resize_is_committed(tmp_path):
+    from PIL import Image
+    from PySide6.QtTest import QSignalSpy
+    from app.core.models import ImageElement
+
+    app = QApplication.instance() or QApplication([])
+    engine, bridge = create_qml_engine()
+    assert engine.rootObjects()
+    root = engine.rootObjects()[0]
+    try:
+        bridge.newA4()
+        path = tmp_path / "sample.png"
+        Image.new("RGB", (400, 200), "red").save(path)
+        bridge.project.elements.append(
+            ImageElement(id="stable-image", path=str(path), width=400, height=200)
+        )
+        bridge.projectChanged.emit()
+        bridge.selectItem("stable-image")
+        app.processEvents()
+
+        def find(item):
+            if item.objectName() == "canvasElement_stable-image":
+                return item
+            for child in item.childItems():
+                match = find(child)
+                if match is not None:
+                    return match
+            return None
+
+        before = find(root.contentItem())
+        assert before is not None
+        resets = QSignalSpy(bridge.canvasModel.modelReset)
+        changes = QSignalSpy(bridge.canvasModel.dataChanged)
+        bridge.commitImageResize("stable-image", "se", 200, 100)
+        app.processEvents()
+        assert resets.count() == 0
+        assert changes.count() == 1
+        assert find(root.contentItem()) is before
+        assert bridge.project.elements[0].width == 600
+    finally:
+        root.close()
