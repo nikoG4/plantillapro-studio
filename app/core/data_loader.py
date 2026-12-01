@@ -24,14 +24,28 @@ def rows_from_pasted_text(text: str) -> list[dict[str, str]]:
     return [{"nombre": row} for row in rows]
 
 
-def load_csv(path: str | Path) -> list[dict[str, str]]:
-    sample = Path(path).read_text(encoding="utf-8-sig", errors="replace")[:4096]
-    dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
-    has_header = csv.Sniffer().has_header(sample)
+def load_csv(path: str | Path, has_header: bool | None = None,
+             expected_columns: Iterable[str] = ()) -> list[dict[str, str]]:
+    expected = list(dict.fromkeys(expected_columns))
+    sample = Path(path).read_text(encoding="utf-8-sig")[:4096]
+    if not sample.strip():
+        return []
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
     with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.reader(handle, dialect)
-        rows = [[cell.strip() for cell in row] for row in reader if any(cell.strip() for cell in row)]
-    return normalize_rows(rows, has_header=has_header)
+        rows = [[cell.strip() for cell in row] for row in csv.reader(handle, dialect)
+                if any(cell.strip() for cell in row)]
+    if not rows:
+        return []
+    if has_header is None:
+        known = {_normalize_header(column, 1) for column in expected}
+        has_header = _looks_like_header(rows) or any(
+            _normalize_header(cell, i + 1) in known
+            for i, cell in enumerate(rows[0]) if cell.strip()
+        )
+    return normalize_rows(rows, has_header=has_header, expected_columns=expected)
 
 
 def load_xlsx(path: str | Path) -> list[dict[str, str]]:
@@ -46,18 +60,18 @@ def load_xlsx(path: str | Path) -> list[dict[str, str]]:
     return normalize_rows(rows, has_header=_looks_like_header(rows))
 
 
-def load_data_file(path: str | Path) -> list[dict[str, str]]:
+def load_data_file(path: str | Path, csv_has_header: bool | None = None, expected_columns: Iterable[str] = ()) -> list[dict[str, str]]:
     suffix = Path(path).suffix.lower()
     if suffix == ".txt":
         return load_txt(path)
     if suffix == ".csv":
-        return load_csv(path)
+        return load_csv(path, csv_has_header, expected_columns)
     if suffix == ".xlsx":
         return load_xlsx(path)
     raise ValueError(f"Formato no soportado: {suffix}")
 
 
-def normalize_rows(rows: list[list[str]], has_header: bool | None = None) -> list[dict[str, str]]:
+def normalize_rows(rows: list[list[str]], has_header: bool | None = None, expected_columns: Iterable[str] = ()) -> list[dict[str, str]]:
     if not rows:
         return []
     width = max(len(row) for row in rows)
@@ -67,9 +81,24 @@ def normalize_rows(rows: list[list[str]], has_header: bool | None = None) -> lis
         headers = [_normalize_header(cell, i + 1) for i, cell in enumerate(_pad(rows[0], width))]
         data_rows = rows[1:]
     else:
-        headers = ["nombre"] if width == 1 else [f"columna_{i}" for i in range(1, width + 1)]
+        headers = list(dict.fromkeys(expected_columns))[:width]
+        if not headers and width == 1:
+            headers = ["nombre"]
+        for i in range(len(headers) + 1, width + 1):
+            key = f"columna_{i}"
+            while key in headers:
+                key += "_"
+            headers.append(key)
         data_rows = rows
-    return [_row_to_dict(headers, row) for row in data_rows if any(str(cell).strip() for cell in row)]
+    unique: list[str] = []
+    for header in headers:
+        key = header
+        suffix = 2
+        while key in unique:
+            key = f"{header}_{suffix}"
+            suffix += 1
+        unique.append(key)
+    return [_row_to_dict(unique, row) for row in data_rows if any(str(cell).strip() for cell in row)]
 
 
 def _row_to_dict(headers: Iterable[str], row: list[str]) -> dict[str, str]:
