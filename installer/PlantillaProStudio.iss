@@ -1,15 +1,15 @@
-#define AppName "PlantillaPro Studio"
-#define AppVersion "1.0.2"
+#define AppName "PlantillaPro Studio Beta"
+#define AppVersion "1.1.0-beta.1"
 #define AppExe "PlantillaProStudio.exe"
 
 [Setup]
-AppId=PlantillaProStudio
+AppId=PlantillaProStudioBeta
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=PlantillaPro
 AppPublisherURL=https://github.com/nikoG4/plantillapro-studio
 AppUpdatesURL=https://github.com/nikoG4/plantillapro-studio/releases
-DefaultDirName={localappdata}\Programs\PlantillaPro Studio
+DefaultDirName={localappdata}\Programs\PlantillaPro Studio Beta
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -36,8 +36,8 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 Source: "..\dist\PlantillaProStudio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\PlantillaPro Studio"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
-Name: "{userdesktop}\PlantillaPro Studio"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\PlantillaPro Studio Beta"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{userdesktop}\PlantillaPro Studio Beta"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir PlantillaPro Studio"; Flags: nowait postinstall skipifsilent

@@ -1,0 +1,3 @@
+# PlantillaPro Studio v1.1.0-beta.1
+
+Versión experimental, instalable en paralelo a la estable. Incluye las correcciones de producción y lienzo de v1.0.2 y Trazalio, asistente local BitNet. Configuración de canales estable/beta y descarga de instaladores. No incluye el modelo GGUF ni el motor BitNet: deben configurarse por separado (ver LOCAL_ASSISTANT.md). El asistente requiere confirmación de acciones. No se ha validado el rendimiento del modelo real en el equipo final. No incluye OTA ZIP experimental. Instalador Windows x64 sin firma digital. Realiza copias de los proyectos antes de experimentar.

@@ -5,7 +5,7 @@ import json
 import re
 from urllib.request import Request, urlopen
 
-VERSION = "1.0.2"
+VERSION = "1.1.0-beta.1"
 REPO = "nikoG4/plantillapro-studio"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?\Z")

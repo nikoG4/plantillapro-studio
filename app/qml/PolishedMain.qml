@@ -108,6 +108,87 @@ ApplicationWindow {
         }
     }
 
+    Dialog {
+        id: assistantDialog
+        title: "Trazalio · Asistente local experimental"
+        modal: false
+        width: Math.min(560, root.width - 40)
+        x: root.width - width - 24
+        y: 76
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.Close
+        onClosed: localAssistant.cancel()
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                text: "Tu asistente de diseño · Sin servidor · CPU bajo demanda"
+                color: root.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button { text: "Motor…"; enabled: !localAssistant.busy; onClicked: localAssistant.chooseEngine() }
+                Button { text: "Modelo…"; enabled: !localAssistant.busy; onClicked: localAssistant.chooseModel() }
+                Item { Layout.fillWidth: true }
+                Text { text: "Hilos"; color: root.muted }
+                SpinBox {
+                    from: 1
+                    to: 4
+                    value: localAssistant.threads
+                    enabled: !localAssistant.busy
+                    onValueModified: localAssistant.setThreads(value)
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: localAssistant.configSummary
+                color: root.muted
+                elide: Text.ElideMiddle
+            }
+            TextArea {
+                id: assistantInput
+                Layout.fillWidth: true
+                Layout.preferredHeight: 94
+                placeholderText: "Ej.: Agrega un campo llamado Nombre del alumno"
+                wrapMode: TextEdit.Wrap
+                selectByMouse: true
+                enabled: !localAssistant.busy
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button { text: "Crear campo"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "Agrega un campo llamado Nombre del alumno" }
+                Button { text: "Vista previa"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "Mostrame la vista previa" }
+                Button { text: "Recomendar"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "¿Qué me recomendás hacer ahora?" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: "Enviar"
+                    enabled: localAssistant.ready && !localAssistant.busy && assistantInput.text.trim().length > 0
+                    onClicked: localAssistant.submit(assistantInput.text)
+                }
+                Button { text: "Cancelar / descartar"; onClicked: localAssistant.cancel() }
+                BusyIndicator { running: localAssistant.busy; visible: running; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
+                Item { Layout.fillWidth: true }
+            }
+            TextArea {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 150
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                text: localAssistant.message
+            }
+            Button {
+                Layout.fillWidth: true
+                text: "Aplicar acción propuesta"
+                enabled: localAssistant.canApply
+                onClicked: localAssistant.apply()
+            }
+        }
+    }
+
     header: Rectangle {
         height: 70
         color: "#ffffff"
@@ -137,6 +218,7 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
+            SoftButton { text:"Trazalio β"; onClicked:assistantDialog.open() }
             SoftButton { text:"Actualizaciones"; onClicked:updateDialog.open() }
             ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4() }
             ModernIconButton { iconKind: "open"; tip: "Abrir proyecto"; onClicked: studio.openProject() }
