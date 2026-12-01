@@ -64,3 +64,30 @@ def test_qml_bridge_variable_mapping_and_rows() -> None:
 
     bridge.deleteDataRow(0)
     assert bridge.dataRowCount == 1
+
+
+
+def test_manual_production_data_and_clear_preserve_mappings():
+    _app()
+    from app.core.production import build_production_rows
+    bridge = StudioBridge()
+    bridge.newA4()
+    bridge.addVariableText()
+    bridge.setSelectedName("Nombre")
+    field_id = bridge.selectedId
+    bridge.addVariableText()
+    bridge.setSelectedName("Curso")
+    bridge.addEmptyDataRow()
+    assert bridge.dataColumns == ["nombre", "curso"]
+    bridge.setDataCell(0, "nombre", "Ana María")
+    bridge.setDataCell(0, "curso", "6A")
+    bridge.addEmptyDataRow()
+    bridge.setDataCell(1, "nombre", "Luis")
+    assert bridge.dataRows[0] == {"nombre": "Ana María", "curso": "6A"}
+    assert build_production_rows(bridge.project.fields, bridge.project.data)[0]["nombre"] == "Ana María"
+    bridge.clearDataRows()
+    assert bridge.dataRowCount == 0
+    assert len(bridge.variableMappings) == 2
+    assert bridge.variableMappings[0]["id"] == field_id
+    bridge.addEmptyDataRow()
+    assert bridge.dataRows == [{"nombre": "", "curso": ""}]
