@@ -4,12 +4,45 @@ import copy
 import uuid
 from pathlib import Path
 
-from PySide6.QtCore import Property, QUrl, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Qt, QUrl, Signal, Slot
 
 from app.core.models import ShapeElement, TextField
 
 from .studio_bridge import StudioBridge
 from .text_preview import preview_key
+
+
+class CanvasElementModel(QAbstractListModel):
+    """Keep QML delegates and their loaded textures alive on geometry edits."""
+
+    ElementRole = int(Qt.ItemDataRole.UserRole) + 1
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._rows = []
+
+    def roleNames(self):
+        return {self.ElementRole: b"elementData"}
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if index.isValid() and 0 <= index.row() < len(self._rows) and role == self.ElementRole:
+            return self._rows[index.row()]
+        return None
+
+    def sync(self, rows):
+        if [row["id"] for row in self._rows] != [row["id"] for row in rows]:
+            self.beginResetModel()
+            self._rows = rows
+            self.endResetModel()
+            return
+        for i, row in enumerate(rows):
+            if self._rows[i] != row:
+                self._rows[i] = row
+                index = self.index(i, 0)
+                self.dataChanged.emit(index, index, [self.ElementRole])
 
 
 class ModernStudioBridge(StudioBridge):
@@ -86,10 +119,20 @@ class ModernStudioBridge(StudioBridge):
     def __init__(self) -> None:
         super().__init__()
         self._text_previews = {}
+        self._canvas_model = CanvasElementModel(self)
         self.projectChanged.connect(self._prune_text_previews)
+        self.projectChanged.connect(self._sync_canvas_model)
+        self._sync_canvas_model()
         # PySide6 can crash when a subclass Property uses an inherited Signal descriptor
         # directly as its notify signal. Mirror project changes through a local signal.
         self.projectChanged.connect(self.backgroundChanged.emit)
+
+    @Property(QObject, constant=True)
+    def canvasModel(self):
+        return self._canvas_model
+
+    def _sync_canvas_model(self):
+        self._canvas_model.sync(self.elements)
 
     def _prune_text_previews(self):
         ids = {field.id for field in self.project.fields}

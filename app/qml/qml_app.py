@@ -10,6 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6 import QtQuick, QtQuickControls2  # noqa: F401
 
 from .modern_bridge import ModernStudioBridge
+from .update_bridge import UpdateBridge
 from .text_preview import TextPreviewProvider
 
 
@@ -91,6 +92,9 @@ def create_qml_engine() -> tuple[QQmlApplicationEngine, ModernStudioBridge]:
     bridge = ModernStudioBridge()
     engine.addImageProvider("plantillatext", TextPreviewProvider(bridge))
     engine.rootContext().setContextProperty("studio", bridge)
+    updates = UpdateBridge(engine)
+    engine.rootContext().setContextProperty("updates", updates)
+    engine._updates = updates
     qml_path = qml_entrypoint()
     engine.loadData(_load_qml_source(qml_path), QUrl.fromLocalFile(str(qml_path.parent) + "/"))
     return engine, bridge

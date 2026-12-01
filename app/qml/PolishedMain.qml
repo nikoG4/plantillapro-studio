@@ -82,6 +82,32 @@ ApplicationWindow {
         border.color: root.border
     }
 
+    Dialog {
+        id: updateDialog
+        title: "Configuración · Actualizaciones"
+        modal: true
+        width: Math.min(460,root.width-40)
+        anchors.centerIn: parent
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text { text:"Versión instalada: "+updates.version; color:root.ink; font.weight:Font.DemiBold }
+            Text { text:"Canal de actualizaciones"; color:root.muted }
+            ModernSelect {
+                Layout.fillWidth:true
+                model:["Estable","Beta experimental"]
+                currentIndex:updates.channel === "beta" ? 1 : 0
+                onActivated:updates.setChannel(index === 1 ? "beta" : "stable")
+            }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:"El canal estable no incluye IA experimental. Beta puede contener errores. Elige el instalador y ejecútalo manualmente." }
+            PrimaryButton { text:"Buscar versiones"; Layout.fillWidth:true; enabled:!updates.busy; onClicked:updates.checkNow() }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.ink; text:updates.status }
+            PrimaryButton { text:"Descargar instalador"; Layout.fillWidth:true; enabled:updates.available; onClicked:updates.download() }
+            SoftButton { text:"Ver SHA-256"; enabled:updates.available; onClicked:updates.checksum() }
+            Text { Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:"Instaladores sin firma digital. Verifica el checksum antes de ejecutar." }
+        }
+    }
+
     header: Rectangle {
         height: 70
         color: "#ffffff"
@@ -111,6 +137,7 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
+            SoftButton { text:"Actualizaciones"; onClicked:updateDialog.open() }
             ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4() }
             ModernIconButton { iconKind: "open"; tip: "Abrir proyecto"; onClicked: studio.openProject() }
             ModernIconButton { iconKind: "save"; tip: "Guardar proyecto"; onClicked: studio.saveProject() }
@@ -231,20 +258,80 @@ ApplicationWindow {
                     Rectangle { anchors.fill: parent; color: studio.documentTransparent ? "#ffffff" : studio.documentBackground; border.width: 1; border.color: "#d7dce5" }
                     Image { anchors.fill: parent; source: studio.backgroundSource; visible: source.toString().length > 0; fillMode: Image.Stretch; asynchronous: true }
                     Repeater {
-                        model: studio.elements
+                        model: studio.canvasModel
                         delegate: Item {
                             id: objectItem
-                            required property var modelData
-                            x: modelData.x * workspace.docScale; y: modelData.y * workspace.docScale
-                            width: Math.max(8, modelData.width * workspace.docScale); height: Math.max(8, modelData.height * workspace.docScale)
+                            required property var elementData
+                            readonly property var modelData: elementData
+                            objectName: "canvasElement_" + modelData.id
+                            property bool showImageHandles: modelData.kind === "image" && studio.selectedId === modelData.id && !Boolean(modelData.locked)
+                            property bool imageStretchPreview: false
+                            property var resizePreview: null
+                            x: (resizePreview ? resizePreview.x : modelData.x) * workspace.docScale
+                            y: (resizePreview ? resizePreview.y : modelData.y) * workspace.docScale
+                            width: Math.max(modelData.kind === "image" ? 1 : 8, (resizePreview ? resizePreview.width : modelData.width) * workspace.docScale)
+                            height: Math.max(modelData.kind === "image" ? 1 : 8, (resizePreview ? resizePreview.height : modelData.height) * workspace.docScale)
                             rotation: -Number(modelData.rotation || 0); opacity: Number(modelData.opacity === undefined ? 1 : modelData.opacity); z: Number(modelData.z || 0)
                             Rectangle { anchors.fill: parent; visible: modelData.kind === "shape"; color: modelData.fillColor || "#eef2ff"; border.color: modelData.strokeColor || "#c7d2fe"; border.width: Math.max(0, Number(modelData.strokeWidth || 0)*workspace.docScale); radius: modelData.shapeType === "ellipse" ? width/2 : Math.min(20, Number(modelData.cornerRadius || 0)*workspace.docScale) }
-                            Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; fillMode: modelData.fitMode === "contain" ? Image.PreserveAspectFit : (modelData.fitMode === "stretch" ? Image.Stretch : Image.PreserveAspectCrop); asynchronous: true }
+                            Image { anchors.fill: parent; visible: modelData.kind === "image"; source: modelData.source || ""; cache: true; smooth: true; fillMode: objectItem.imageStretchPreview || modelData.fitMode === "stretch" ? Image.Stretch : (modelData.fitMode === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop); asynchronous: true }
                             Image { objectName: "fieldTextPreview"; anchors.fill: parent; visible: modelData.kind === "text" || modelData.kind === "variable"; source: modelData.textPreview || ""; fillMode: Image.Stretch; smooth: true; asynchronous: false }
                             Rectangle { anchors.fill: parent; color:"transparent"; border.width: studio.selectedId === modelData.id ? 2 : 0; border.color: root.primary; radius: 4 }
-                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale) }
-                            Rectangle { visible: studio.selectedId === modelData.id && !Boolean(modelData.locked); width: 12; height: 12; radius: 6; color: "white"; border.width: 2; border.color: root.primary; x: objectItem.width-width/2; y: objectItem.height-height/2; z: 100
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.SizeFDiagCursor; property real sw:0; property real sh:0; property real sx:0; property real sy:0; onPressed:function(m){sw=objectItem.width;sh=objectItem.height;sx=m.x;sy=m.y}; onPositionChanged:function(m){if(!pressed)return;objectItem.width=Math.max(24,sw+m.x-sx);objectItem.height=Math.max(24,sh+m.y-sy)}; onReleased: studio.resizeItem(modelData.id, objectItem.width/workspace.docScale, objectItem.height/workspace.docScale) }
+                            MouseArea { anchors.fill: parent; enabled: !Boolean(modelData.locked); cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor; drag.target: objectItem; onPressed: studio.selectItem(modelData.id); onReleased: { studio.moveItem(modelData.id, objectItem.x/workspace.docScale, objectItem.y/workspace.docScale); objectItem.x = Qt.binding(function(){ return (objectItem.resizePreview ? objectItem.resizePreview.x : objectItem.modelData.x)*workspace.docScale }); objectItem.y = Qt.binding(function(){ return (objectItem.resizePreview ? objectItem.resizePreview.y : objectItem.modelData.y)*workspace.docScale }) } }
+                            Repeater {
+                                model: objectItem.showImageHandles ? ["nw","n","ne","e","se","s","sw","w"] : []
+                                delegate: Rectangle {
+                                    id: imageHandle
+                                    required property string modelData
+                                    objectName: "imageResizeHandle_" + modelData
+                                    visible: objectItem.modelData.kind === "image" && studio.selectedId === objectItem.modelData.id && !Boolean(objectItem.modelData.locked)
+                                    width:12; height:12; radius:3; color:"white"; border.width:2; border.color:root.primary; z:100
+                                    property int hx: modelData.indexOf("w") >= 0 ? -1 : (modelData.indexOf("e") >= 0 ? 1 : 0)
+                                    property int hy: modelData.indexOf("n") >= 0 ? -1 : (modelData.indexOf("s") >= 0 ? 1 : 0)
+                                    x: (hx+1)*objectItem.width/2-width/2
+                                    y: (hy+1)*objectItem.height/2-height/2
+                                    MouseArea {
+                                        anchors.fill:parent
+                                        anchors.margins:-3
+                                        preventStealing:true
+                                        hoverEnabled:true
+                                        cursorShape: imageHandle.hx === 0 ? Qt.SizeVerCursor : (imageHandle.hy === 0 ? Qt.SizeHorCursor : (imageHandle.hx === imageHandle.hy ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor))
+                                        property point origin
+                                        property real scaleAtPress:1
+                                        property real deltaX:0
+                                        property real deltaY:0
+                                        function resetPreview() {
+                                            objectItem.resizePreview = null
+                                            objectItem.imageStretchPreview = false
+                                        }
+                                        onPressed: function(m) {
+                                            origin = mapToItem(artboard,m.x,m.y)
+                                            scaleAtPress = workspace.docScale
+                                            deltaX=0
+                                            deltaY=0
+                                        }
+                                        onPositionChanged: function(m) {
+                                            if (!pressed) return
+                                            var p = mapToItem(artboard,m.x,m.y)
+                                            deltaX = (p.x-origin.x)/scaleAtPress
+                                            deltaY = (p.y-origin.y)/scaleAtPress
+                                            var g = studio.imageResizeGeometry(objectItem.modelData.id,imageHandle.modelData,deltaX,deltaY)
+                                            if (g.width === undefined) return
+                                            objectItem.resizePreview = g
+                                            objectItem.imageStretchPreview = imageHandle.modelData.length === 1 && (g.width !== objectItem.modelData.width || g.height !== objectItem.modelData.height)
+                                        }
+                                        onReleased: function(m) {
+                                            var p = mapToItem(artboard,m.x,m.y)
+                                            deltaX = (p.x-origin.x)/scaleAtPress
+                                            deltaY = (p.y-origin.y)/scaleAtPress
+                                            studio.commitImageResize(objectItem.modelData.id,imageHandle.modelData,deltaX,deltaY)
+                                            resetPreview()
+                                        }
+                                        onCanceled: resetPreview()
+                                    }
+                                }
+                            }
+                            Rectangle { visible: modelData.kind !== "image" && studio.selectedId === modelData.id && !Boolean(modelData.locked); width: 12; height: 12; radius: 6; color: "white"; border.width: 2; border.color: root.primary; x: objectItem.width-width/2; y: objectItem.height-height/2; z: 100
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.SizeFDiagCursor; property real sw:0; property real sh:0; property real sx:0; property real sy:0; onPressed:function(m){sw=objectItem.width;sh=objectItem.height;sx=m.x;sy=m.y}; onPositionChanged:function(m){if(!pressed)return;objectItem.width=Math.max(24,sw+m.x-sx);objectItem.height=Math.max(24,sh+m.y-sy)}; onReleased: { studio.resizeItem(modelData.id, objectItem.width/workspace.docScale, objectItem.height/workspace.docScale); objectItem.width = Qt.binding(function(){ return Math.max(8,objectItem.modelData.width*workspace.docScale) }); objectItem.height = Qt.binding(function(){ return Math.max(8,objectItem.modelData.height*workspace.docScale) }) } }
                             }
                         }
                     }
@@ -266,9 +353,19 @@ ApplicationWindow {
                     StackLayout {
                         Layout.fillWidth:true; Layout.fillHeight:true; currentIndex: root.inspectorTab === "properties" ? 0 : 1
                         ScrollView {
+                            id: inspectorScroll
+                            objectName: "inspectorScroll"
                             clip:true
+                            contentWidth: availableWidth
+                            contentHeight: inspectorContent.implicitHeight + 24
+                            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                             ColumnLayout {
-                                x:16; width: Math.max(0,parent.width-32); spacing:12
+                                id: inspectorContent
+                                x:12; y:8
+                                width: Math.max(0,inspectorScroll.availableWidth-32)
+                                height: implicitHeight
+                                spacing:12
                                 Item { height:4 }
                                 Text { text: studio.selectedId === "" ? "Lienzo" : (studio.selectedData.name || "Selección"); color:root.ink; font.pixelSize:20; font.weight:Font.Bold }
                                 Text { visible: studio.selectedId === ""; text:"Ajustes del documento"; color:root.muted; font.pixelSize:11 }
@@ -340,9 +437,15 @@ ApplicationWindow {
                     SplitView {
                         Layout.fillWidth:true;Layout.fillHeight:true;orientation:Qt.Horizontal
                         ScrollView {
+                            id: productionMappingsScroll
                             SplitView.fillWidth:true;SplitView.minimumWidth:560;clip:true
+                            contentWidth: availableWidth
+                            contentHeight: productionMappingsContent.implicitHeight + 12
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                             ColumnLayout {
-                                x:2;width:Math.max(540,parent.width-8);spacing:12
+                                id: productionMappingsContent
+                                x:2;width:Math.max(0,productionMappingsScroll.availableWidth-16);height:implicitHeight;spacing:12
                                 Repeater {
                                     model:studio.variableMappings
                                     delegate: Card {
@@ -353,7 +456,7 @@ ApplicationWindow {
                                                 ColumnLayout { Layout.fillWidth:true;spacing:1;Text{text:modelData.name;color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold};Text{text:"Campo variable";color:root.muted;font.pixelSize:10} }
                                                 ComboBox { model:["Lista / columna","Numeración automática"]; currentIndex:modelData.source === "numbering" ? 1 : 0; onActivated:studio.setVariableSource(modelData.id,index===1?"numbering":"column") }
                                             }
-                                            RowLayout { visible:modelData.source !== "numbering";Layout.fillWidth:true;Text{text:"Columna";color:root.muted;font.pixelSize:11};ComboBox{Layout.fillWidth:true;model:modelData.columns;currentIndex:Math.max(0,modelData.columns.indexOf(modelData.column));onActivated:studio.setVariableColumn(modelData.id,currentText)} }
+                                            RowLayout { visible:modelData.source !== "numbering";Layout.fillWidth:true;Text{text:"Columna";color:root.muted;font.pixelSize:11};ComboBox{Layout.fillWidth:true;model:modelData.columns;currentIndex:modelData.columns.indexOf(modelData.column);onActivated:studio.setVariableColumn(modelData.id,currentText)} }
                                             GridLayout { visible:modelData.source === "numbering";columns:4;Layout.fillWidth:true;columnSpacing:8;rowSpacing:6
                                                 Text{text:"Inicio";color:root.muted;font.pixelSize:10};Text{text:"Incremento";color:root.muted;font.pixelSize:10};Text{text:"Dígitos";color:root.muted;font.pixelSize:10};Text{text:"Cantidad";color:root.muted;font.pixelSize:10}
                                                 FieldBox{text:String(modelData.start);Layout.fillWidth:true;onEditingFinished:studio.setNumberSetting(modelData.id,"start",text)}
@@ -375,9 +478,57 @@ ApplicationWindow {
                             ColumnLayout { anchors.fill:parent;anchors.margins:16;spacing:12
                                 Text{text:"Datos";color:root.ink;font.pixelSize:18;font.weight:Font.Bold}
                                 Text{text:studio.dataRowCount+" filas cargadas";color:root.muted;font.pixelSize:11}
-                                RowLayout { ModernIconButton{iconKind:"data";tip:"Importar CSV / Excel";onClicked:studio.importData()};ModernIconButton{iconKind:"plus";tip:"Agregar fila";onClicked:studio.addEmptyDataRow()};Item{Layout.fillWidth:true} }
-                                ListView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:studio.dataPreview;spacing:5
-                                    delegate:Rectangle{required property string modelData;required property int index;width:ListView.view.width;height:40;radius:9;color:"#f8fafc";RowLayout{anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:6;Text{text:modelData;Layout.fillWidth:true;color:root.ink;font.pixelSize:11;elide:Text.ElideRight};ModernIconButton{iconKind:"trash";tip:"Eliminar fila";implicitWidth:30;implicitHeight:30;onClicked:studio.deleteDataRow(index)}}}
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    ModernSelect { id: csvMode; Layout.fillWidth: true; model: ["CSV: automático", "Con encabezados", "Sin encabezados"] }
+                                    ModernIconButton { iconKind:"data"; tip:"Importar CSV / Excel / TXT"; onClicked: studio.importDataMode(["auto","header","no_header"][csvMode.currentIndex]) }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PrimaryButton { text:"Agregar fila"; iconKind:"plus"; secondary:true; Layout.fillWidth:true; onClicked:studio.addEmptyDataRow() }
+                                    PrimaryButton { text:"Limpiar filas"; iconKind:"trash"; secondary:true; Layout.fillWidth:true; enabled:studio.dataRowCount>0; onClicked:clearRowsDialog.open() }
+                                }
+                                Dialog {
+                                    id: clearRowsDialog
+                                    title: "Limpiar todas las filas"
+                                    modal: true
+                                    anchors.centerIn: parent
+                                    standardButtons: Dialog.Yes | Dialog.No
+                                    contentItem: Text { text:"Se eliminarán los datos cargados. El diseño y los campos se conservarán."; wrapMode:Text.WordWrap; width:300; color:root.ink }
+                                    onAccepted: studio.clearDataRows()
+                                }
+                                ListView {
+                                    Layout.fillWidth:true; Layout.fillHeight:true; clip:true; model:studio.dataRowCount; spacing:8
+                                    delegate: Rectangle {
+                                        id: dataRow
+                                        required property int index
+                                        width:ListView.view.width; height:rowContent.implicitHeight+20; radius:9; color:"#f8fafc"
+                                        ColumnLayout {
+                                            id:rowContent
+                                            anchors.left:parent.left; anchors.right:parent.right; anchors.top:parent.top; anchors.margins:10
+                                            spacing:5
+                                            RowLayout {
+                                                Layout.fillWidth:true
+                                                Text { text:"Fila "+(dataRow.index+1); color:root.muted; font.pixelSize:11; Layout.fillWidth:true }
+                                                ModernIconButton { iconKind:"trash"; tip:"Eliminar fila"; implicitWidth:30; implicitHeight:30; onClicked:studio.deleteDataRow(dataRow.index) }
+                                            }
+                                            Repeater {
+                                                model:studio.dataColumns
+                                                delegate: RowLayout {
+                                                    required property string modelData
+                                                    Layout.fillWidth:true
+                                                    Text { text:modelData; color:root.muted; font.pixelSize:11; Layout.preferredWidth:85; elide:Text.ElideRight }
+                                                    FieldBox {
+                                                        objectName:"productionCell_"+dataRow.index+"_"+modelData
+                                                        Layout.fillWidth:true
+                                                        text: String((studio.dataRows[dataRow.index] || {})[modelData] || "")
+                                                        placeholderText:"Escribir valor"
+                                                        onTextEdited: studio.setDataCell(dataRow.index,modelData,text)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 Rectangle{Layout.fillWidth:true;height:1;color:root.border}
                                 Text{text:"Resumen";color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold}

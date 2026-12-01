@@ -19,7 +19,8 @@ def _classic_requested() -> bool:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("PlantillaPro Studio")
-    app.setApplicationVersion("1.0.1")
+    from app.core.updates import VERSION
+    app.setApplicationVersion(VERSION)
     app.setOrganizationName("PlantillaPro")
 
     icon_path = ROOT / "assets" / "plantillapro_logo.ico"

@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$setup = (Resolve-Path "artifacts/PlantillaProStudio-v1.0.1-Setup-x64.exe").Path
+$setup = (Resolve-Path "artifacts/PlantillaProStudio-v1.0.2-Setup-x64.exe").Path
 $target = Join-Path $env:RUNNER_TEMP "PlantillaPro-Installer-Smoke"
 $installLog = Join-Path (Resolve-Path artifacts).Path "installer-install.log"
 $uninstallLog = Join-Path (Resolve-Path artifacts).Path "installer-uninstall.log"
