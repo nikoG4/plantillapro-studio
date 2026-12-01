@@ -4,7 +4,7 @@ import copy
 import uuid
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Property, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Qt, QUrl, Signal, Slot
 
 from app.core.models import ShapeElement, TextField
 
@@ -127,7 +127,7 @@ class ModernStudioBridge(StudioBridge):
         # directly as its notify signal. Mirror project changes through a local signal.
         self.projectChanged.connect(self.backgroundChanged.emit)
 
-    @Property(QAbstractListModel, constant=True)
+    @Property(QObject, constant=True)
     def canvasModel(self):
         return self._canvas_model
 
