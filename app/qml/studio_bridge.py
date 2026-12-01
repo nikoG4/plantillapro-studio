@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import uuid
 from pathlib import Path
 from typing import Any
@@ -347,7 +348,7 @@ class StudioBridge(QObject):
             max_w = max(240, int(self.documentWidth * 0.45))
             ratio = source_h / max(1, source_w)
             width = min(source_w, max_w)
-            height = max(80, int(width * ratio))
+            height = max(1, round(width * ratio))
             item = ImageElement(
                 id=str(uuid.uuid4()),
                 name=Path(path).stem,
@@ -394,6 +395,56 @@ class StudioBridge(QObject):
             return
         item.width = max(20, int(width))
         item.height = max(20, int(height))
+        self.projectChanged.emit()
+        if item_id == self._selected_id:
+            self.selectionChanged.emit()
+
+    @Slot(str, str, float, float, result="QVariantMap")
+    def imageResizeGeometry(self, item_id: str, handle: str, dx: float, dy: float) -> dict[str, int]:
+        """Resize from a handle using a stable artboard-space pointer delta."""
+        item = self._find_item(item_id)
+        if not isinstance(item, ImageElement) or item.locked:
+            return {}
+        if handle not in {"nw", "n", "ne", "e", "se", "s", "sw", "w"}:
+            return {}
+        if not math.isfinite(dx) or not math.isfinite(dy):
+            return {}
+        w, h = max(1, item.width), max(1, item.height)
+        hx = -1 if "w" in handle else 1 if "e" in handle else 0
+        hy = -1 if "n" in handle else 1 if "s" in handle else 0
+        # QML rotates by the negative of the model's angle around its center.
+        angle = math.radians(-item.rotation)
+        c, sn = math.cos(angle), math.sin(angle)
+        local_x, local_y = c * dx + sn * dy, -sn * dx + c * dy
+        if hx and hy:
+            # Orthogonal projection onto the original diagonal; a uniform scale.
+            factor = 1 + (hx * w * local_x + hy * h * local_y) / (w*w + h*h)
+            factor = max(min(1.0, 20/w) if w < 20 else 20/w,
+                         min(1.0, 20/h) if h < 20 else 20/h, factor)
+            nw, nh = max(1, round(w * factor)), max(1, round(h * factor))
+        else:
+            nw = max(min(20, w), round(w + hx * local_x)) if hx else w
+            nh = max(min(20, h), round(h + hy * local_y)) if hy else h
+        # Preserve the opposite edge/corner in world coordinates, even when rotated.
+        shift_x, shift_y = hx * (nw-w)/2, hy * (nh-h)/2
+        cx = item.x + w/2 + c*shift_x - sn*shift_y
+        cy = item.y + h/2 + sn*shift_x + c*shift_y
+        return {"x": round(cx-nw/2), "y": round(cy-nh/2), "width": nw, "height": nh}
+
+    @Slot(str, str, float, float)
+    def commitImageResize(self, item_id: str, handle: str, dx: float, dy: float) -> None:
+        geometry = self.imageResizeGeometry(item_id, handle, dx, dy)
+        if not geometry:
+            return
+        item = self._find_item(item_id)
+        if not isinstance(item, ImageElement):
+            return
+        if (item.width, item.height) == (geometry["width"], geometry["height"]):
+            return
+        for key, value in geometry.items():
+            setattr(item, key, value)
+        if len(handle) == 1:
+            item.fit_mode = "stretch"
         self.projectChanged.emit()
         if item_id == self._selected_id:
             self.selectionChanged.emit()
