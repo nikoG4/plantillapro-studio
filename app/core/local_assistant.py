@@ -14,6 +14,12 @@ ACTIONS = {
     "set_font_size": {"size"}, "set_color": {"color"}, "center_field": set(),
     "preview": set(), "production": set(), "recommend": set(), "help": set(),
 }
+PLAN_GRAMMAR = r'''root ::= "{" ws "\"action\"" ws ":" ws action ws "," ws "\"args\"" ws ":" ws args ws "," ws "\"message\"" ws ":" ws string ws "}"
+action ::= "\"add_field\"" | "\"add_text\"" | "\"rename_field\"" | "\"set_font_size\"" | "\"set_color\"" | "\"center_field\"" | "\"preview\"" | "\"production\"" | "\"recommend\"" | "\"help\""
+args ::= "{" ws ("\"name\"" ws ":" ws string | "\"text\"" ws ":" ws string | "\"size\"" ws ":" ws [1-9] [0-9]? [0-9]? | "\"color\"" ws ":" ws "\"" "#" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] "\"")? ws "}"
+string ::= "\"" ([^"\\\x00-\x1f] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F]))* "\""
+ws ::= [ \t\n\r]*'''
+
 MUTATIONS = {"add_field", "add_text", "rename_field", "set_font_size", "set_color", "center_field"}
 
 
@@ -100,7 +106,8 @@ def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Ev
         raise InterruptedError("Cancelado.")
     cmd = [str(exe), "-m", str(gguf), "-p", prompt, "-t", str(threads),
            "-tb", str(threads), "-c", "2048", "-n", "192", "-ngl", "0",
-           "--temp", "0", "--no-display-prompt"]
+           "--temp", "0", "--no-display-prompt", "--no-conversation",
+           "--grammar", PLAN_GRAMMAR]
     options = {}
     if os.name == "nt":
         options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
