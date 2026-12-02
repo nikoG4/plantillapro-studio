@@ -96,7 +96,7 @@ def build_prompt(request: str, context: dict) -> str:
     return "System: " + rules + "<|eot_id|>User: " + payload + "<|eot_id|>Assistant: "
 
 
-def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Event, timeout: float = 90) -> dict:
+def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Event, timeout: float = 90, *, diagnostic_path: Path | None = None) -> dict:
     exe = Path(executable).expanduser().resolve()
     gguf = Path(model).expanduser().resolve()
     if not exe.is_file() or not gguf.is_file() or gguf.suffix.lower() != ".gguf":
@@ -128,6 +128,15 @@ def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Ev
                     continue
             if cancel.is_set():
                 raise InterruptedError("Cancelado.")
+            # Explicitly requested only by synthetic CI smoke tests, never normal user prompts.
+            if diagnostic_path is not None:
+                diagnostic_path.write_text(json.dumps({
+                    "returncode": process.returncode,
+                    "stdout_length": len(out),
+                    "stderr_length": len(err),
+                    "stdout_repr": repr(out[:8192]),
+                    "stderr_tail": err[-12000:].decode("utf-8", errors="replace"),
+                }, ensure_ascii=True, indent=2), encoding="utf-8")
             if process.returncode:
                 raise RuntimeError("BitNet terminó con código " + str(process.returncode) +
                                    ". " + err.decode("utf-8", errors="replace")[-350:])

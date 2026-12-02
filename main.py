@@ -51,7 +51,8 @@ def main() -> int:
             if not assistant.ready:
                 raise RuntimeError("Bundled assistant not ready")
             plan = run_local(assistant._exe, assistant._model,
-                             build_prompt("Agrega un campo Alumno", assistant._context()), 2, Event(), timeout=180)
+                             build_prompt("Agrega un campo Alumno", assistant._context()), 2, Event(), timeout=180,
+                             diagnostic_path=Path(sys.executable).resolve().parent / "assistant-inference-diagnostics.json")
             if plan["action"] != "add_field":
                 raise RuntimeError(f"Unexpected real inference action: {plan['action']}")
             assistant._request_revision = assistant._revision

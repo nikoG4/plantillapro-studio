@@ -227,3 +227,25 @@ def test_worker_start_failure_recovers(editor, monkeypatch):
     assert not assistant.canApply
     assert assistant._worker is None
     assert "iniciar" in assistant.message
+
+
+def test_explicit_synthetic_diagnostics_preserve_raw_output(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from app.core import local_assistant
+    exe = tmp_path / "engine.exe"
+    model = tmp_path / "model.gguf"
+    diag = tmp_path / "diagnostic.json"
+    exe.touch()
+    model.touch()
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.returncode = 0
+    child.poll.return_value = 0
+    child.communicate.return_value = (b'{"action":', b"synthetic stderr")
+    monkeypatch.setattr(local_assistant.subprocess, "Popen", MagicMock(return_value=child))
+    with pytest.raises(ValueError, match="JSON válido"):
+        run_local(str(exe), str(model), "synthetic test", 2, Event(), diagnostic_path=diag)
+    data = json.loads(diag.read_text(encoding="utf-8"))
+    assert data["stdout_length"] == 10
+    assert "synthetic stderr" in data["stderr_tail"]
+    assert "action" in data["stdout_repr"]

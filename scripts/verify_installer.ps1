@@ -26,6 +26,12 @@ $proof = Join-Path $target "assistant-verification.txt"
 try {
     Invoke-Checked $exe @('--assistant-smoke-test') 240
 } finally {
+    $diagnostic = Join-Path $target "assistant-inference-diagnostics.json"
+    if (Test-Path $diagnostic) {
+        Copy-Item $diagnostic artifacts/assistant-installed-inference.json -Force
+        Get-Content $diagnostic | Write-Host
+        Remove-Item $diagnostic
+    }
     if (Test-Path $proof) {
         Copy-Item $proof artifacts/assistant-verification.txt -Force
         Get-Content $proof | Write-Host

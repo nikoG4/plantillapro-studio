@@ -151,6 +151,28 @@ jobs:
         shell: pwsh
         run: ./scripts/package_bitnet.ps1
 
+      - name: Preflight real assistant inference before installer compression
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Resolve-Path dist/PlantillaProStudio).Path
+          $exe = Join-Path $root 'PlantillaProStudio.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--assistant-smoke-test' -PassThru
+          try {
+            if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'Assistant preflight timeout' }
+            if ($p.ExitCode -ne 0) { throw "Assistant preflight failed ($($p.ExitCode))" }
+            if (-not (Select-String -Path (Join-Path $root 'assistant-verification.txt') -SimpleMatch 'confirmed field created: PASS')) { throw 'Assistant preflight proof missing' }
+          } finally {
+            foreach ($file in @('assistant-verification.txt','assistant-inference-diagnostics.json')) {
+              $path = Join-Path $root $file
+              if (Test-Path $path) {
+                Copy-Item $path ("artifacts/preflight-" + $file) -Force
+                Get-Content $path | Write-Host
+                Remove-Item $path
+              }
+            }
+          }
+
       - name: Build Windows installer
         shell: pwsh
         run: |
@@ -201,6 +223,9 @@ jobs:
             artifacts/installer-verification.txt
             artifacts/assistant-verification.txt
             artifacts/bitnet-help.txt
+            artifacts/preflight-*.txt
+            artifacts/preflight-*.json
+            artifacts/assistant-installed-inference.json
             artifacts/installer-*.log
             artifacts/build-verification.txt
             artifacts/pytest-windows.xml
