@@ -22,8 +22,15 @@ $engine = Join-Path $target "trazalio/engine/llama-cli.exe"
 $model = Join-Path $target "trazalio/models/ggml-model-i2_s.gguf"
 if (-not (Test-Path $engine) -or -not (Test-Path $model)) { throw "Bundled AI runtime missing" }
 if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '4221b252fdd5fd25e15847adfeb5ee88886506ba50b8a34548374492884c2162') { throw "Installed model hash mismatch" }
-Invoke-Checked $exe @('--assistant-smoke-test') 240
 $proof = Join-Path $target "assistant-verification.txt"
+try {
+    Invoke-Checked $exe @('--assistant-smoke-test') 240
+} finally {
+    if (Test-Path $proof) {
+        Copy-Item $proof artifacts/assistant-verification.txt -Force
+        Get-Content $proof | Write-Host
+    }
+}
 if (-not (Test-Path $proof)) { throw "Missing real assistant proof" }
 Copy-Item $proof artifacts/assistant-verification.txt
 Remove-Item $proof
