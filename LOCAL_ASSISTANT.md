@@ -8,7 +8,11 @@ prefill por defecto (configurable de uno a cuatro), contexto de 2048 tokens,
 salida máxima 192 tokens, timeout 90 s y cancelación. El límite de hilos no es
 un límite duro de porcentaje de CPU. No se han medido RAM ni latencia reales.
 
-## Preparación (una vez)
+## Instalador completo beta.2
+
+Motor y modelo incluidos en trazalio/engine y trazalio/models, se detectan automáticamente. Requiere CPU x64 AVX2. Para desarrollo desde fuentes, seguir la preparación manual inferior.
+
+## Preparación manual (solo fuentes)
 
 1. Compilar Microsoft BitNet siguiendo https://github.com/microsoft/BitNet .
    Usar el llama-cli de ese repositorio, no el de una distribución arbitraria.

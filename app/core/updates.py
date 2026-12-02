@@ -5,7 +5,7 @@ import json
 import re
 from urllib.request import Request, urlopen
 
-VERSION = "1.1.0-beta.1"
+VERSION = "1.1.0-beta.2"
 REPO = "nikoG4/plantillapro-studio"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?\Z")
@@ -37,7 +37,7 @@ def select_release(releases, channel):
         installer, sums = assets.get(name, {}), assets.get("SHA256SUMS.txt", {})
         if installer.get("browser_download_url") != base + name or sums.get("browser_download_url") != base + "SHA256SUMS.txt":
             continue
-        if not 0 < installer.get("size", 0) <= 1024**3:
+        if not 0 < installer.get("size", 0) < 2 * 1024**3:
             continue
         choices.append({"tag": tag, "url": base + name, "checksum": base + "SHA256SUMS.txt"})
     return max(choices, key=lambda item: version_key(item["tag"]), default=None)

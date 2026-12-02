@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - release/v1.1.0-beta.1
+      - release/v1.1.0-beta.2
   workflow_dispatch:
 
 permissions:
@@ -92,7 +92,8 @@ jobs:
 
   windows-build:
     name: Windows tests + PyInstaller build
-    runs-on: windows-latest
+    runs-on: windows-2022
+    timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
       QSG_RHI_BACKEND: software
@@ -137,6 +138,19 @@ jobs:
           "QML icons: $($icon.FullName)" | Tee-Object -Append -FilePath artifacts/build-verification.txt
           Get-FileHash $exe.FullName -Algorithm SHA256 | Format-List | Out-String | Tee-Object -Append -FilePath artifacts/build-verification.txt
 
+      - name: Checkout pinned Microsoft BitNet
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/BitNet
+          ref: 0b341e582afbf9e1011f24744b554c96a3477eb5
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Compile BitNet and bundle verified model
+        shell: pwsh
+        run: ./scripts/package_bitnet.ps1
+
       - name: Build Windows installer
         shell: pwsh
         run: |
@@ -156,13 +170,9 @@ jobs:
       - name: Generate installer checksum
         shell: pwsh
         run: |
-          $setup = Get-Item "artifacts/PlantillaProStudio-v1.1.0-beta.1-Setup-x64.exe"
+          $setup = Get-Item "artifacts/PlantillaProStudio-v1.1.0-beta.2-Setup-x64.exe"
           $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
           "$hash  $($setup.Name)" | Set-Content -Encoding ascii artifacts/SHA256SUMS.txt
-
-      - name: Package Windows validation build
-        shell: pwsh
-        run: Compress-Archive -Path "dist\PlantillaProStudio\*" -DestinationPath "artifacts\PlantillaProStudio-ci-windows-x64.zip" -Force
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
@@ -170,10 +180,11 @@ jobs:
         with:
           name: PlantillaProStudio-windows-validation
           path: |
-            artifacts/PlantillaProStudio-ci-windows-x64.zip
-            artifacts/PlantillaProStudio-v1.1.0-beta.1-Setup-x64.exe
+            artifacts/PlantillaProStudio-v1.1.0-beta.2-Setup-x64.exe
             artifacts/SHA256SUMS.txt
             artifacts/installer-verification.txt
+            artifacts/assistant-verification.txt
+            artifacts/bitnet-help.txt
             artifacts/installer-*.log
             artifacts/build-verification.txt
             artifacts/pytest-windows.xml
@@ -181,15 +192,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  publish-v1-1-0-beta-1:
-    name: Publish verified v1.1.0-beta.1 installer
+  publish-v1-1-0-beta-2:
+    name: Publish verified v1.1.0-beta.2 installer
     needs: [tests-and-visuals, windows-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v1.1.0-beta.1'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v1.1.0-beta.2'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: publish-plantillapro-v1.1.0-beta.1
+      group: publish-plantillapro-v1.1.0-beta.2
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -204,19 +215,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v1.1.0-beta.1 >/dev/null 2>&1; then
-            echo "v1.1.0-beta.1 already exists; not replacing assets."
+          if gh release view v1.1.0-beta.2 >/dev/null 2>&1; then
+            echo "v1.1.0-beta.2 already exists; not replacing assets."
             exit 0
           fi
-          if git ls-remote --exit-code --tags origin refs/tags/v1.1.0-beta.1 >/dev/null; then
+          if git ls-remote --exit-code --tags origin refs/tags/v1.1.0-beta.2 >/dev/null; then
             echo "Tag already exists without release; refusing to publish." >&2
             exit 1
           fi
           test -f verified/installer-verification.txt
+          grep -q 'confirmed field created: PASS' verified/assistant-verification.txt
+          test "$(stat -c %s verified/PlantillaProStudio-v1.1.0-beta.2-Setup-x64.exe)" -lt 2147483648
           (cd verified && sha256sum -c SHA256SUMS.txt)
-          gh release create v1.1.0-beta.1 \
+          gh release create v1.1.0-beta.2 \
             --target "$GITHUB_SHA" --prerelease \
-            --title "PlantillaPro Studio v1.1.0-beta.1" \
-            --notes-file RELEASE_NOTES_v1.1.0-beta.1.md \
-            verified/PlantillaProStudio-v1.1.0-beta.1-Setup-x64.exe \
+            --title "PlantillaPro Studio v1.1.0-beta.2" \
+            --notes-file RELEASE_NOTES_v1.1.0-beta.2.md \
+            verified/PlantillaProStudio-v1.1.0-beta.2-Setup-x64.exe \
             verified/SHA256SUMS.txt

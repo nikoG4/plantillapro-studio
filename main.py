@@ -41,6 +41,35 @@ def main() -> int:
     if not engine.rootObjects():
         print("No se pudo cargar la interfaz QML. Usa --classic para abrir la interfaz anterior.", file=sys.stderr)
         return 2
+    if "--assistant-smoke-test" in sys.argv:
+        from threading import Event
+        from app.core.local_assistant import build_prompt, run_local
+        from app.qml.local_assistant_bridge import LocalAssistant
+        assistant = engine._local_assistant
+        bridge.newA4()
+        try:
+            if not assistant.ready:
+                raise RuntimeError("Bundled assistant not ready")
+            plan = run_local(assistant._exe, assistant._model,
+                             build_prompt("Agrega un campo Alumno", assistant._context()), 2, Event(), timeout=180)
+            if plan["action"] != "add_field":
+                raise RuntimeError(f"Unexpected real inference action: {plan['action']}")
+            assistant._request_revision = assistant._revision
+            assistant._complete(plan, "", 0)
+            if not assistant.canApply:
+                raise RuntimeError("Assistant proposal unavailable")
+            assistant.apply()
+            if len(bridge.project.fields) != 1 or not bridge.project.fields[0].is_variable():
+                raise RuntimeError("Assistant did not create a variable field")
+            Path(sys.executable).resolve().parent.joinpath("assistant-verification.txt").write_text(
+                "Bundled BitNet: ready; real Spanish inference: valid add_field; confirmed field created: PASS",
+                encoding="utf-8")
+        except Exception as exc:
+            Path(sys.executable).resolve().parent.joinpath("assistant-verification.txt").write_text(str(exc), encoding="utf-8")
+            return 3
+        for window in engine.rootObjects():
+            window.close()
+        return 0
     if "--installer-smoke-test" in sys.argv:
         app.processEvents()
         for root in engine.rootObjects():

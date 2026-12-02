@@ -1,0 +1,3 @@
+# PlantillaPro Studio v1.1.0-beta.2 — Trazalio completo
+
+Instalador Windows x64 independiente de la estable, con motor BitNet AVX2 y modelo oficial Microsoft 2B-4T I2_S integrados. No necesita descargar ni configurar motor/modelo, ni claves API. CPU compatible AVX2, Windows 10/11 x64; se recomienda 8 GB de RAM y varios GB de espacio libre. IA experimental, puede equivocarse y requiere confirmación de acciones. Se mantiene el editor estable v1.0.2 y selección de canales. Sin OTA ZIP. Instalador sin firma digital. Licencias MIT incluidas. No reemplaza beta.1. El selector de v1.0.2 tiene un límite de 1 GiB: si no muestra esta beta, descargar desde Releases.
