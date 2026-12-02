@@ -15,7 +15,7 @@ Motor y modelo incluidos en trazalio/engine y trazalio/models, se detectan autom
 ## Preparación manual (solo fuentes)
 
 1. Compilar Microsoft BitNet siguiendo https://github.com/microsoft/BitNet .
-   Usar el llama-cli de ese repositorio, no el de una distribución arbitraria.
+   Usar el llama-completion de ese repositorio, no el de una distribución arbitraria.
 2. Descargar el GGUF oficial de Microsoft BitNet-b1.58-2B-4T (i2_s) desde
    https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf .
    Mantener las DLL junto al ejecutable compilado.
@@ -37,7 +37,7 @@ Motor y modelo incluidos en trazalio/engine y trazalio/models, se detectan autom
 - ¿Qué me recomendás hacer ahora?
 - Pedir eliminar todo: no hay acción autorizada de eliminación.
 - Mientras responde, editar el documento: el resultado anterior queda invalidado.
-- Cancelar y comprobar en el administrador de tareas que termina llama-cli.
+- Cancelar y comprobar en el administrador de tareas que termina llama-completion.
 - Repetir con 1, 2 y 4 hilos y medir tiempo, CPU, RAM y respuesta de la interfaz.
 
 La IA devuelve una sola acción JSON validada contra una lista cerrada. No ejecuta

@@ -9,11 +9,11 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Kernel generation failed' }
   cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_SHARED_LIBS=OFF -DBITNET_X86_TL2=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF -DGGML_AVX_VNNI=OFF -DGGML_OPENMP=OFF -DGGML_CUDA=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TESTS=OFF
   if ($LASTEXITCODE -ne 0) { throw 'BitNet configuration failed' }
-  cmake --build build --config Release --target llama-cli --parallel 2
+  cmake --build build --config Release --target llama-completion --parallel 2
   if ($LASTEXITCODE -ne 0) { throw 'BitNet compilation failed' }
 } finally { Pop-Location }
 $bin = Join-Path $upstream 'build/bin/Release'
-Copy-Item "$bin/llama-cli.exe" $engine
+Copy-Item "$bin/llama-completion.exe" $engine
 Get-ChildItem $bin -Filter *.dll | Copy-Item -Destination $engine
 Copy-Item "$upstream/LICENSE" "$engine/LICENSE-BitNet.txt"
 Copy-Item "$upstream/3rdparty/llama.cpp/LICENSE" "$engine/LICENSE-llama.cpp.txt"
@@ -40,5 +40,5 @@ if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '4221b252fdd5fd25
 curl.exe --fail --location --retry 3 --output "$($models.FullName)/MODEL-CARD.md" https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf/raw/main/README.md
 if ($LASTEXITCODE -ne 0) { throw 'Model card download failed' }
 Copy-Item "$upstream/LICENSE" "$($models.FullName)/LICENSE-MIT.txt"
-& "$engine/llama-cli.exe" --help *> artifacts/bitnet-help.txt
+& "$engine/llama-completion.exe" --help *> artifacts/bitnet-help.txt
 if ($LASTEXITCODE -ne 0) { throw 'Packaged BitNet failed to launch' }

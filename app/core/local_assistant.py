@@ -100,7 +100,7 @@ def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Ev
     exe = Path(executable).expanduser().resolve()
     gguf = Path(model).expanduser().resolve()
     if not exe.is_file() or not gguf.is_file() or gguf.suffix.lower() != ".gguf":
-        raise ValueError("Configura llama-cli de BitNet y el modelo GGUF.")
+        raise ValueError("Configura llama-completion de BitNet y el modelo GGUF.")
     threads = max(1, min(4, int(threads), os.cpu_count() or 1))
     if cancel.is_set():
         raise InterruptedError("Cancelado.")

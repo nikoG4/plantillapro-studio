@@ -30,7 +30,7 @@ class LocalAssistant(QObject):
         root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
         if getattr(sys, "frozen", False) and os.environ.get("PLANTILLAPRO_INSTALL_ROOT"):
             root = Path(os.environ["PLANTILLAPRO_INSTALL_ROOT"])
-        default_exe = root / "trazalio" / "engine" / ("llama-cli.exe" if os.name == "nt" else "llama-cli")
+        default_exe = root / "trazalio" / "engine" / ("llama-completion.exe" if os.name == "nt" else "llama-completion")
         default_model = root / "trazalio" / "models" / "ggml-model-i2_s.gguf"
 
         def configured_path(env, key, default):
@@ -104,7 +104,7 @@ class LocalAssistant(QObject):
     def chooseEngine(self):
         if self._busy:
             return
-        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar llama-cli de BitNet", self._exe)
+        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar llama-completion de BitNet", self._exe)
         if path:
             self._exe = path
             self.settings.setValue("exe", path)

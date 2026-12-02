@@ -18,7 +18,7 @@ Invoke-Checked $setup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$
 $exe = Join-Path $target "PlantillaProStudio.exe"
 if (-not (Test-Path $exe)) { throw "Installed executable missing" }
 if (-not (Test-Path (Join-Path $target "_internal/app/qml/PolishedMain.qml"))) { throw "Installed modern UI missing" }
-$engine = Join-Path $target "trazalio/engine/llama-cli.exe"
+$engine = Join-Path $target "trazalio/engine/llama-completion.exe"
 $model = Join-Path $target "trazalio/models/ggml-model-i2_s.gguf"
 if (-not (Test-Path $engine) -or -not (Test-Path $model)) { throw "Bundled AI runtime missing" }
 if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '4221b252fdd5fd25e15847adfeb5ee88886506ba50b8a34548374492884c2162') { throw "Installed model hash mismatch" }
