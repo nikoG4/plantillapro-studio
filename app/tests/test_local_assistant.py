@@ -249,3 +249,30 @@ def test_explicit_synthetic_diagnostics_preserve_raw_output(tmp_path, monkeypatc
     assert data["stdout_length"] == 10
     assert "synthetic stderr" in data["stderr_tail"]
     assert "action" in data["stdout_repr"]
+
+
+@pytest.mark.parametrize("suffix, valid", [
+    (b" [end of text]\r\n\r\n\r\n", True),
+    (b"", True),
+    (b" unexpected [end of text]", False),
+    (b" [end of text] trailing", False),
+    (b" [end of text] [end of text]", False),
+])
+def test_completion_transport_marker(tmp_path, monkeypatch, suffix, valid):
+    from unittest.mock import MagicMock
+    from app.core import local_assistant
+    exe = tmp_path / "engine.exe"
+    model = tmp_path / "model.gguf"
+    exe.touch()
+    model.touch()
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.returncode = 0
+    child.poll.return_value = 0
+    child.communicate.return_value = (plan().encode() + suffix, b"")
+    monkeypatch.setattr(local_assistant.subprocess, "Popen", MagicMock(return_value=child))
+    if valid:
+        assert run_local(str(exe), str(model), "test", 2, Event())["args"]["name"] == "Alumno"
+    else:
+        with pytest.raises(ValueError):
+            run_local(str(exe), str(model), "test", 2, Event())

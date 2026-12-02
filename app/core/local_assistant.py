@@ -141,7 +141,12 @@ def run_local(executable: str, model: str, prompt: str, threads: int, cancel: Ev
                 raise RuntimeError("BitNet terminó con código " + str(process.returncode) +
                                    ". " + err.decode("utf-8", errors="replace")[-350:])
             try:
-                return parse_plan(out.decode("utf-8", errors="strict"))
+                # llama-completion appends a literal transport marker after EOS.
+                # Remove only that exact terminal marker; the strict JSON parser
+                # still rejects extra prose, multiple objects and invalid actions.
+                raw = out.decode("utf-8", errors="strict").rstrip()
+                raw = raw.removesuffix(" [end of text]").rstrip()
+                return parse_plan(raw)
             except UnicodeDecodeError as exc:
                 raise ValueError("El motor devolvió texto que no es UTF-8 válido.") from exc
         finally:
