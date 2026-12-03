@@ -278,15 +278,15 @@ def test_completion_transport_marker(tmp_path, monkeypatch, suffix, valid):
             run_local(str(exe), str(model), "test", 2, Event())
 
 
-@pytest.mark.parametrize("request,name", [
+@pytest.mark.parametrize("user_request,name", [
     ("agrega un campo con llamado numero", "numero"),
     ("Crea un campo llamado Fecha", "Fecha"),
     ("Agregá un campo llamado Cédula", "Cédula"),
     ("agrega un campo Nombre del docente", "Nombre del docente"),
 ])
-def test_exact_name_chat_preserves_user_value(editor, request, name):
+def test_exact_name_chat_preserves_user_value(editor, user_request, name):
     studio, assistant = editor
-    assistant.submit(request)
+    assistant.submit(user_request)
     assert assistant.canApply
     assert len(studio.project.fields) == 0
     assert assistant._plan["args"]["name"] == name
