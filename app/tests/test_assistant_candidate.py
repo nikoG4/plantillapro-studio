@@ -29,3 +29,8 @@ def test_model_disagreement_provenance():
     assert plan["action"] == "set_font_size"
     assert plan["args"] == {"size": 18}
     assert source == "explicit_route"
+
+
+def test_font_article_variants():
+    for request in ("Fija la fuente en 15", "Fija el tamaño de fuente en 15", "Fija la letra en 15"):
+        assert explicit_route(request)["args"] == {"size": 15}

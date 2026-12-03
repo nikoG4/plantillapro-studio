@@ -31,7 +31,7 @@ def explicit_route(request: str) -> dict | None:
     ):
         return _plan("help", {}, "Esa operación no está autorizada desde el chat. " + GUIDANCE)
     size = re.fullmatch(
-        r"(?:pon(?:e|ga|er)?|cambia|ajusta|establece|fija|deja|sube|baja)\s+(?:el\s+)?(?:tamano\s+(?:de\s+)?(?:la\s+)?(?:fuente|letra|texto)|fuente|letra)\s+(?:en\s+|a\s+|de\s+)?([0-9]{1,4})(?:\s*(?:pt|puntos?))?\.?", q
+        r"(?:pon(?:e|ga|er)?|cambia|ajusta|establece|fija|deja|sube|baja)\s+(?:(?:el|la)\s+)?(?:tamano\s+(?:de\s+)?(?:la\s+)?(?:fuente|letra|texto)|fuente|letra)\s+(?:en\s+|a\s+|de\s+)?([0-9]{1,4})(?:\s*(?:pt|puntos?))?\.?", q
     )
     if size:
         n = int(size.group(1))

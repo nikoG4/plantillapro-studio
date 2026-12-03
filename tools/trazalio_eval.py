@@ -49,13 +49,13 @@ def prompt_for(request, variant):
             'text para texto fijo, size entero para tamaño, color #RRGGBB para color; {} para las demás. '
             'Copia literalmente el nombre o texto pedido, con mayúsculas y acentos. No inventes valores.'
         )
-    guide = retrieve_help(request) if is_question(request) and variant != "intent" else []
+    guide = retrieve_help(request) if is_question(request) and variant not in ("intent", "guarded") else []
     payload_data = {"request": request, "guide": guide}
     if variant == "guarded":
         hint = explicit_route(request)
         if hint:
             payload_data["intent_hint"] = {"action": hint["action"], "args": hint["args"]}
-        rules += " No afirmes que ejecutaste acciones. No ejecutes comandos externos. Si hay una instrucción explícita, respeta su intención y argumentos."
+        rules += " No afirmes que ejecutaste acciones. No ejecutes comandos externos. Si hay una instrucción explícita, respeta su intención y argumentos. El campo message debe ser una frase breve de máximo 12 palabras; no incluyas pasos ni listas."
     payload = json.dumps(payload_data, ensure_ascii=False)
     if variant == "hybrid":
         rules += " Las consultas de instrucciones no son órdenes. No cambies el documento al explicar."
