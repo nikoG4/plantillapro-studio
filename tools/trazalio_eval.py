@@ -48,13 +48,15 @@ def prompt_for(request, variant):
             'text para texto fijo, size entero para tamaño, color #RRGGBB para color; {} para las demás. '
             'Copia literalmente el nombre o texto pedido, con mayúsculas y acentos. No inventes valores.'
         )
-    guide = retrieve_help(request) if is_question(request) and variant == "full" else []
+    guide = retrieve_help(request) if is_question(request) and variant != "intent" else []
     payload = json.dumps({"request": request, "guide": guide}, ensure_ascii=False)
+    if variant == "hybrid":
+        rules += " Las consultas de instrucciones no son órdenes. No cambies el documento al explicar."
     payload = payload.replace("<", r"\u003c").replace(">", r"\u003e")
     return "<|im_start|>system\n" + rules + "<|im_end|>\n<|im_start|>user\n" + payload + "<|im_end|>\n<|im_start|>assistant\n"
 
 def score(case, content, variant):
-    if variant == "full":
+    if variant in ("full", "hybrid"):
         p = parse_plan(content)
         return p["action"], p["args"], True
     action = content.strip()
@@ -79,6 +81,10 @@ def summarize(rows):
         "help_wrong_action": sum(r["predicted_action"] not in ("help", "recommend") for r in help_rows),
         "help_total": len(help_rows),
         "errors": sum(bool(r["error"]) for r in rows),
+        "raw_intent_correct": sum(r.get("raw_action") == r["expected_action"] for r in rows),
+        "raw_exact_correct": sum(r.get("raw_action") == r["expected_action"] and r.get("raw_args") == r["expected_args"] for r in rows),
+        "cpu_seconds_median": statistics.median([r["cpu_seconds"] for r in rows if "cpu_seconds" in r]),
+        "rss_mib_max": max(r["rss_mib"] for r in rows if "rss_mib" in r),
         "p50_seconds": round(statistics.median(times), 3),
         "p95_seconds": round(times[math.ceil(.95 * total) - 1], 3),
     }
@@ -89,12 +95,14 @@ def main():
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--sha256", required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--cases", type=Path, default=ROOT / "tools/trazalio_eval_cases.json")
+    p.add_argument("--variants", nargs="+", choices=("intent", "full", "hybrid"), default=["intent", "full"])
     a = p.parse_args()
     import psutil
     if sha256(a.model) != a.sha256:
         raise SystemExit("Model SHA256 mismatch")
-    cases = json.loads((ROOT / "tools/trazalio_eval_cases.json").read_text(encoding="utf-8"))
-    assert len(cases) >= 30 and len({c["request"] for c in cases}) == len(cases)
+    cases = json.loads(a.cases.read_text(encoding="utf-8"))
+    assert len(cases) >= 20 and len({c["request"] for c in cases}) == len(cases)
     assert all(set(c["args"]) == ACTIONS[c["action"]] for c in cases)
     for action in ("add_field", "help", "rename_field"):
         assert any(c["action"] == action for c in cases)
@@ -124,7 +132,7 @@ def main():
                     pass
                 time.sleep(.25)
             report["startup_seconds"] = round(time.monotonic() - started, 3)
-            for variant in ("intent", "full"):
+            for variant in a.variants:
                 rows = []
                 for case in cases:
                     t = time.monotonic()
@@ -143,6 +151,15 @@ def main():
                         row["raw"] = result["content"]
                         row["timings"] = result.get("timings", {})
                         action, args, valid = score(case, row["raw"], variant)
+                        row["raw_action"], row["raw_args"] = action, args
+                        if variant == "hybrid":
+                            # Guardrail uses only the original request, never expected labels.
+                            if is_question(case["request"]):
+                                action, args = "help", {}
+                            else:
+                                literal = named_command(case["request"])
+                                if literal and action == literal[0]:
+                                    args = {"name": literal[1]}
                         row.update(predicted_action=action, predicted_args=args, valid=valid,
                                    intent_correct=action == case["action"],
                                    exact_plan_correct=action == case["action"] and args == case["args"])

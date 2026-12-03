@@ -54,7 +54,7 @@ jobs:
         env:
           MODEL_SHA: ${{ matrix.sha }}
         shell: pwsh
-        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results --cases tools/trazalio_eval_holdout.json --variants full hybrid
       - name: Upload measurements even on failure
         if: always()
         uses: actions/upload-artifact@v4

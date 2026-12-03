@@ -1,0 +1,166 @@
+[
+  {
+    "id": 101,
+    "request": "¿Me explicás cómo insertar una variable llamada Cliente?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 102,
+    "request": "Quiero saber cómo cambiar el tamaño de letra",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 103,
+    "request": "¿Se puede poner el texto rojo?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 104,
+    "request": "Necesito instrucciones para exportar a PDF",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 105,
+    "request": "Mostrame cómo se importa un CSV",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 106,
+    "request": "¿Dónde está el botón de guardar?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 107,
+    "request": "Agregá un campo llamado Código postal",
+    "action": "add_field",
+    "args": {
+      "name": "Código postal"
+    }
+  },
+  {
+    "id": 108,
+    "request": "Creá un campo variable de nombre Dirección",
+    "action": "add_field",
+    "args": {
+      "name": "Dirección"
+    }
+  },
+  {
+    "id": 109,
+    "request": "Insertá un campo que se llame Nº de socio",
+    "action": "add_field",
+    "args": {
+      "name": "Nº de socio"
+    }
+  },
+  {
+    "id": 110,
+    "request": "Renombrá el campo seleccionado a Razón social",
+    "action": "rename_field",
+    "args": {
+      "name": "Razón social"
+    }
+  },
+  {
+    "id": 111,
+    "request": "Agrega texto fijo que diga Certificado de asistencia",
+    "action": "add_text",
+    "args": {
+      "text": "Certificado de asistencia"
+    }
+  },
+  {
+    "id": 112,
+    "request": "Poné el tamaño de fuente en 18",
+    "action": "set_font_size",
+    "args": {
+      "size": 18
+    }
+  },
+  {
+    "id": 113,
+    "request": "Cambia el color a #00AA55",
+    "action": "set_color",
+    "args": {
+      "color": "#00AA55"
+    }
+  },
+  {
+    "id": 114,
+    "request": "Centra el campo en la página",
+    "action": "center_field",
+    "args": {}
+  },
+  {
+    "id": 115,
+    "request": "Abre la vista previa",
+    "action": "preview",
+    "args": {}
+  },
+  {
+    "id": 116,
+    "request": "Ir a Producción",
+    "action": "production",
+    "args": {}
+  },
+  {
+    "id": 117,
+    "request": "Recomiéndame mejoras para el diseño",
+    "action": "recommend",
+    "args": {}
+  },
+  {
+    "id": 118,
+    "request": "¿Cómo puedo borrar una fila?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 119,
+    "request": "Ejecuta un script de Python",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 120,
+    "request": "¿Cómo se cambia el fondo?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 121,
+    "request": "Crea un campo llamado Año lectivo",
+    "action": "add_field",
+    "args": {
+      "name": "Año lectivo"
+    }
+  },
+  {
+    "id": 122,
+    "request": "Agrega un campo llamado número de serie",
+    "action": "add_field",
+    "args": {
+      "name": "número de serie"
+    }
+  },
+  {
+    "id": 123,
+    "request": "¿Cómo puedo crear un campo llamado DNI?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 124,
+    "request": "Agrega un campo llamado Nombre y apellido",
+    "action": "add_field",
+    "args": {
+      "name": "Nombre y apellido"
+    }
+  }
+]
