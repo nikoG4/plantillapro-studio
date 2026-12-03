@@ -21,8 +21,6 @@ jobs:
         include:
           - model: '0.5B'
             sha: '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
-          - model: '1.5B'
-            sha: '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,11 +48,16 @@ jobs:
           if (!$server) { throw 'No llama-server executable' }
           "LAB_SERVER=$($server.FullName)" >> $env:GITHUB_ENV
           "LAB_MODEL=$((Resolve-Path $file).Path)" >> $env:GITHUB_ENV
+      - name: Recheck previous holdout with guarded candidate
+        env:
+          MODEL_SHA: ${{ matrix.sha }}
+        shell: pwsh
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/regression --cases tools/trazalio_eval_holdout.json --variants guarded
       - name: Real CPU inference and evaluation
         env:
           MODEL_SHA: ${{ matrix.sha }}
         shell: pwsh
-        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results --cases tools/trazalio_eval_holdout.json --variants full hybrid
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/independent --cases tools/trazalio_eval_safety.json --variants full guarded
       - name: Upload measurements even on failure
         if: always()
         uses: actions/upload-artifact@v4

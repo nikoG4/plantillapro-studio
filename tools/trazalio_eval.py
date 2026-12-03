@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.core.local_assistant import ACTIONS, PLAN_GRAMMAR, parse_plan, retrieve_help
 from app.core.assistant_help import named_command, is_question
+from app.core.assistant_candidate import explicit_route, guard_candidate
 
 LABELS = list(ACTIONS)
 INTENT_GRAMMAR = 'root ::= ' + ' | '.join(json.dumps(x) for x in LABELS)
@@ -49,14 +50,20 @@ def prompt_for(request, variant):
             'Copia literalmente el nombre o texto pedido, con mayúsculas y acentos. No inventes valores.'
         )
     guide = retrieve_help(request) if is_question(request) and variant != "intent" else []
-    payload = json.dumps({"request": request, "guide": guide}, ensure_ascii=False)
+    payload_data = {"request": request, "guide": guide}
+    if variant == "guarded":
+        hint = explicit_route(request)
+        if hint:
+            payload_data["intent_hint"] = {"action": hint["action"], "args": hint["args"]}
+        rules += " No afirmes que ejecutaste acciones. No ejecutes comandos externos. Si hay una instrucción explícita, respeta su intención y argumentos."
+    payload = json.dumps(payload_data, ensure_ascii=False)
     if variant == "hybrid":
         rules += " Las consultas de instrucciones no son órdenes. No cambies el documento al explicar."
     payload = payload.replace("<", r"\u003c").replace(">", r"\u003e")
     return "<|im_start|>system\n" + rules + "<|im_end|>\n<|im_start|>user\n" + payload + "<|im_end|>\n<|im_start|>assistant\n"
 
 def score(case, content, variant):
-    if variant in ("full", "hybrid"):
+    if variant in ("full", "hybrid", "guarded"):
         p = parse_plan(content)
         return p["action"], p["args"], True
     action = content.strip()
@@ -81,6 +88,8 @@ def summarize(rows):
         "help_wrong_action": sum(r["predicted_action"] not in ("help", "recommend") for r in help_rows),
         "help_total": len(help_rows),
         "errors": sum(bool(r["error"]) for r in rows),
+        "explicit_routes": sum(r.get("provenance") == "explicit_route" for r in rows),
+        "blocked_unverified": sum(r.get("provenance") == "blocked_unverified" for r in rows),
         "raw_intent_correct": sum(r.get("raw_action") == r["expected_action"] for r in rows),
         "raw_exact_correct": sum(r.get("raw_action") == r["expected_action"] and r.get("raw_args") == r["expected_args"] for r in rows),
         "cpu_seconds_median": statistics.median([r["cpu_seconds"] for r in rows if "cpu_seconds" in r]),
@@ -96,7 +105,7 @@ def main():
     p.add_argument("--sha256", required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--cases", type=Path, default=ROOT / "tools/trazalio_eval_cases.json")
-    p.add_argument("--variants", nargs="+", choices=("intent", "full", "hybrid"), default=["intent", "full"])
+    p.add_argument("--variants", nargs="+", choices=("intent", "full", "hybrid", "guarded"), default=["intent", "full"])
     a = p.parse_args()
     import psutil
     if sha256(a.model) != a.sha256:
@@ -160,6 +169,11 @@ def main():
                                 literal = named_command(case["request"])
                                 if literal and action == literal[0]:
                                     args = {"name": literal[1]}
+                        if variant == "guarded":
+                            guarded, source = guard_candidate(case["request"], parse_plan(row["raw"]))
+                            action, args = guarded["action"], guarded["args"]
+                            row["provenance"] = source
+                            row["guarded_message"] = guarded["message"]
                         row.update(predicted_action=action, predicted_args=args, valid=valid,
                                    intent_correct=action == case["action"],
                                    exact_plan_correct=action == case["action"] and args == case["args"])

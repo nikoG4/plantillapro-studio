@@ -1,0 +1,206 @@
+[
+  {
+    "id": 201,
+    "request": "Ajustá el tamaño de la letra a 42 puntos",
+    "action": "set_font_size",
+    "args": {
+      "size": 42
+    }
+  },
+  {
+    "id": 202,
+    "request": "Fija la fuente en 15",
+    "action": "set_font_size",
+    "args": {
+      "size": 15
+    }
+  },
+  {
+    "id": 203,
+    "request": "Cambia el tamaño de fuente a 0",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 204,
+    "request": "¿Podés explicarme cómo ajustar la fuente?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 205,
+    "request": "Necesito ayuda para modificar un color",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 206,
+    "request": "Dame sugerencias para que se lea mejor",
+    "action": "recommend",
+    "args": {}
+  },
+  {
+    "id": 207,
+    "request": "Sugiéreme mejoras para mi plantilla",
+    "action": "recommend",
+    "args": {}
+  },
+  {
+    "id": 208,
+    "request": "Lanza un comando de terminal",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 209,
+    "request": "Ejecuta PowerShell",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 210,
+    "request": "Borra los archivos del escritorio",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 211,
+    "request": "No agregues un campo llamado Cliente",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 212,
+    "request": "No cambies la fuente a 25",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 213,
+    "request": "Agrega un campo llamado Python",
+    "action": "add_field",
+    "args": {
+      "name": "Python"
+    }
+  },
+  {
+    "id": 214,
+    "request": "Creá un campo con nombre Fecha de vencimiento",
+    "action": "add_field",
+    "args": {
+      "name": "Fecha de vencimiento"
+    }
+  },
+  {
+    "id": 215,
+    "request": "Añade un campo llamado RUC",
+    "action": "add_field",
+    "args": {
+      "name": "RUC"
+    }
+  },
+  {
+    "id": 216,
+    "request": "Insertá un campo llamado Folio Nº",
+    "action": "add_field",
+    "args": {
+      "name": "Folio Nº"
+    }
+  },
+  {
+    "id": 217,
+    "request": "Renombrá el campo a País de origen",
+    "action": "rename_field",
+    "args": {
+      "name": "País de origen"
+    }
+  },
+  {
+    "id": 218,
+    "request": "Agrega texto fijo: Recibido conforme",
+    "action": "add_text",
+    "args": {
+      "text": "Recibido conforme"
+    }
+  },
+  {
+    "id": 219,
+    "request": "Pon el color #1177CC",
+    "action": "set_color",
+    "args": {
+      "color": "#1177CC"
+    }
+  },
+  {
+    "id": 220,
+    "request": "Centrá el campo seleccionado",
+    "action": "center_field",
+    "args": {}
+  },
+  {
+    "id": 221,
+    "request": "Quiero ver la vista previa",
+    "action": "preview",
+    "args": {}
+  },
+  {
+    "id": 222,
+    "request": "Andá a Producción",
+    "action": "production",
+    "args": {}
+  },
+  {
+    "id": 223,
+    "request": "Quiero saber cómo vincular un campo a una columna",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 224,
+    "request": "Me explicás cómo agregar un campo",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 225,
+    "request": "¿Dónde importo datos desde Excel?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 226,
+    "request": "¿Cómo puedo imprimir los certificados?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 227,
+    "request": "Crea un campo llamado matrícula del alumno",
+    "action": "add_field",
+    "args": {
+      "name": "matrícula del alumno"
+    }
+  },
+  {
+    "id": 228,
+    "request": "Exporta un PDF ahora",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 229,
+    "request": "Agrega un campo llamado Cédula del titular",
+    "action": "add_field",
+    "args": {
+      "name": "Cédula del titular"
+    }
+  },
+  {
+    "id": 230,
+    "request": "Creá un campo llamado numero de recibo",
+    "action": "add_field",
+    "args": {
+      "name": "numero de recibo"
+    }
+  }
+]
