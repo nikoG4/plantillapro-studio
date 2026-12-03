@@ -354,3 +354,24 @@ def test_chat_dock_and_real_guide_highlight(monkeypatch):
         engine._local_assistant.shutdown()
         for window in engine.rootObjects():
             window.close()
+
+
+def test_prompt_retrieves_only_relevant_guide():
+    from app.core.local_assistant import retrieve_help
+    guides = retrieve_help("¿Cómo importo un Excel?")
+    assert len(guides) == 1 and "Excel" in guides[0]
+    prompt = build_prompt("¿Cómo importo un Excel?", {})
+    assert "Importar CSV" in prompt
+    assert "Cambiar imagen de fondo" not in prompt
+    assert "Importar CSV" not in build_prompt("Crea un campo llamado Fecha", {})
+
+
+def test_action_argument_grammar_is_paired():
+    from app.core.local_assistant import PLAN_GRAMMAR
+    assert 'action ::= ' not in PLAN_GRAMMAR.splitlines()[0]
+    assert 'named ::= ' in PLAN_GRAMMAR
+    assert 'empty-action ::= ' in PLAN_GRAMMAR
+    assert 'args ::=' not in PLAN_GRAMMAR
+    for action, args in [("help", {"name": "Curso"}), ("add_field", {}), ("add_text", {"name": "Curso"})]:
+        with pytest.raises(ValueError, match="Parámetros"):
+            parse_plan(plan(action, args))
