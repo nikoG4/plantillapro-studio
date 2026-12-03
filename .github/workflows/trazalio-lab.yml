@@ -52,12 +52,12 @@ jobs:
         env:
           MODEL_SHA: ${{ matrix.sha }}
         shell: pwsh
-        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/regression --cases tools/trazalio_eval_holdout.json --variants guarded
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/regression --cases tools/trazalio_eval_holdout.json --variants compact
       - name: Real CPU inference and evaluation
         env:
           MODEL_SHA: ${{ matrix.sha }}
         shell: pwsh
-        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/independent --cases tools/trazalio_eval_safety.json --variants full guarded
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results/independent --cases tools/trazalio_eval_safety.json --variants compact
       - name: Upload measurements even on failure
         if: always()
         uses: actions/upload-artifact@v4

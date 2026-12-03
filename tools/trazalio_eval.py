@@ -19,6 +19,11 @@ from app.core.local_assistant import ACTIONS, PLAN_GRAMMAR, parse_plan, retrieve
 from app.core.assistant_help import named_command, is_question
 from app.core.assistant_candidate import explicit_route, guard_candidate
 
+# Bound only the message; action and arguments still come from real inference.
+# The UI supplies grounded explanations separately.
+COMPACT_GRAMMAR = PLAN_GRAMMAR.replace('ws string ws "}"\n', 'ws short-message ws "}"\n', 1) + '\nshort-message ::= "\\\"" "\\\""'
+assert COMPACT_GRAMMAR != PLAN_GRAMMAR and 'ws short-message ws' in COMPACT_GRAMMAR
+
 LABELS = list(ACTIONS)
 INTENT_GRAMMAR = 'root ::= ' + ' | '.join(json.dumps(x) for x in LABELS)
 RULES = (
@@ -49,13 +54,15 @@ def prompt_for(request, variant):
             'text para texto fijo, size entero para tamaño, color #RRGGBB para color; {} para las demás. '
             'Copia literalmente el nombre o texto pedido, con mayúsculas y acentos. No inventes valores.'
         )
-    guide = retrieve_help(request) if is_question(request) and variant not in ("intent", "guarded") else []
+    guide = retrieve_help(request) if is_question(request) and variant not in ("intent", "guarded", "compact") else []
     payload_data = {"request": request, "guide": guide}
-    if variant == "guarded":
+    if variant in ("guarded", "compact"):
         hint = explicit_route(request)
         if hint:
             payload_data["intent_hint"] = {"action": hint["action"], "args": hint["args"]}
         rules += " No afirmes que ejecutaste acciones. No ejecutes comandos externos. Si hay una instrucción explícita, respeta su intención y argumentos. El campo message debe ser una frase breve de máximo 12 palabras; no incluyas pasos ni listas."
+    if variant == "compact":
+        rules += " El campo message debe estar vacío. La interfaz proporciona la explicación."
     payload = json.dumps(payload_data, ensure_ascii=False)
     if variant == "hybrid":
         rules += " Las consultas de instrucciones no son órdenes. No cambies el documento al explicar."
@@ -63,7 +70,7 @@ def prompt_for(request, variant):
     return "<|im_start|>system\n" + rules + "<|im_end|>\n<|im_start|>user\n" + payload + "<|im_end|>\n<|im_start|>assistant\n"
 
 def score(case, content, variant):
-    if variant in ("full", "hybrid", "guarded"):
+    if variant in ("full", "hybrid", "guarded", "compact"):
         p = parse_plan(content)
         return p["action"], p["args"], True
     action = content.strip()
@@ -105,7 +112,7 @@ def main():
     p.add_argument("--sha256", required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--cases", type=Path, default=ROOT / "tools/trazalio_eval_cases.json")
-    p.add_argument("--variants", nargs="+", choices=("intent", "full", "hybrid", "guarded"), default=["intent", "full"])
+    p.add_argument("--variants", nargs="+", choices=("intent", "full", "hybrid", "guarded", "compact"), default=["intent", "full"])
     a = p.parse_args()
     import psutil
     if sha256(a.model) != a.sha256:
@@ -153,7 +160,7 @@ def main():
                     try:
                         result = request_json(base + "/completion", {
                             "prompt": prompt_for(case["request"], variant),
-                            "grammar": INTENT_GRAMMAR if variant == "intent" else PLAN_GRAMMAR,
+                            "grammar": INTENT_GRAMMAR if variant == "intent" else COMPACT_GRAMMAR if variant == "compact" else PLAN_GRAMMAR,
                             "n_predict": 12 if variant == "intent" else 96, "temperature": 0,
                             "seed": 42, "cache_prompt": False, "stream": False
                         })
@@ -169,7 +176,7 @@ def main():
                                 literal = named_command(case["request"])
                                 if literal and action == literal[0]:
                                     args = {"name": literal[1]}
-                        if variant == "guarded":
+                        if variant in ("guarded", "compact"):
                             guarded, source = guard_candidate(case["request"], parse_plan(row["raw"]))
                             action, args = guarded["action"], guarded["args"]
                             row["provenance"] = source

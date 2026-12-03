@@ -25,7 +25,7 @@ def normalize(text: str) -> str:
 def is_question(request: str) -> bool:
     q = normalize(request).strip()
     return "?" in q or q.startswith("¿") or bool(re.match(
-        r"^(?:como|donde|que|cual|cuando|por que|para que|explicame|explica|ensename|enseña|muestrame como|mostrame como|dime como|decime como|puedo|se puede|ayuda)\b", q))
+        r"^(?:necesito\s+(?:instrucciones|ayuda|saber)|quiero\s+(?:saber|aprender)|como|donde|que|cual|cuando|por que|para que|explicame|explica|ensename|enseña|muestrame como|mostrame como|dime como|decime como|puedo|se puede|ayuda)\b", q))
 
 def help_topic(request: str) -> str | None:
     q = normalize(request)

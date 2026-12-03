@@ -34,3 +34,11 @@ def test_model_disagreement_provenance():
 def test_font_article_variants():
     for request in ("Fija la fuente en 15", "Fija el tamaño de fuente en 15", "Fija la letra en 15"):
         assert explicit_route(request)["args"] == {"size": 15}
+
+
+def test_pdf_help_is_grounded():
+    from app.core.assistant_help import HELP
+    plan = explicit_route("Necesito instrucciones para exportar a PDF")
+    assert plan["action"] == "help"
+    assert plan["message"] == HELP["pdf"][0]
+    assert HELP["pdf"][1] == "pdf"
