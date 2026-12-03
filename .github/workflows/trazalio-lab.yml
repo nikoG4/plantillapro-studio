@@ -1,0 +1,65 @@
+name: Trazalio CPU model laboratory
+on:
+  push:
+    branches: ['release/v1.1.0-beta.2']
+    paths: ['tools/trazalio_eval*', '.github/workflows/trazalio-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trazalio-lab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  cpu-screening:
+    if: github.ref == 'refs/heads/release/v1.1.0-beta.2'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - model: '0.5B'
+            sha: '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
+          - model: '1.5B'
+            sha: '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install measurement dependency
+        run: python -m pip install psutil==6.1.1
+      - name: Fetch and verify CPU engine and model
+        shell: pwsh
+        env:
+          MODEL_SIZE: ${{ matrix.model }}
+          MODEL_SHA: ${{ matrix.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineZip = 'llama-b10952-bin-win-cpu-x64.zip'
+          curl.exe -fL --retry 2 -o $engineZip "https://github.com/ggml-org/llama.cpp/releases/download/b10952/$engineZip"
+          if ($LASTEXITCODE -ne 0) { throw 'Engine download failed' }
+          if ((Get-FileHash $engineZip -Algorithm SHA256).Hash.ToLower() -ne '9500c38f614a2971fd7142b0a7ca270a29e0f703e5a5904c2ae9e9f9b739060f') { throw 'Engine hash mismatch' }
+          Expand-Archive $engineZip -DestinationPath lab-engine
+          $file = "qwen2.5-$($env:MODEL_SIZE.ToLower())-instruct-q4_k_m.gguf"
+          curl.exe -fL --retry 2 -o $file "https://huggingface.co/Qwen/Qwen2.5-$env:MODEL_SIZE-Instruct-GGUF/resolve/main/$file"
+          if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
+          if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $env:MODEL_SHA) { throw 'Model hash mismatch' }
+          $server = Get-ChildItem lab-engine -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (!$server) { throw 'No llama-server executable' }
+          "LAB_SERVER=$($server.FullName)" >> $env:GITHUB_ENV
+          "LAB_MODEL=$((Resolve-Path $file).Path)" >> $env:GITHUB_ENV
+      - name: Real CPU inference and evaluation
+        env:
+          MODEL_SHA: ${{ matrix.sha }}
+        shell: pwsh
+        run: python tools/trazalio_eval.py --server "$env:LAB_SERVER" --model "$env:LAB_MODEL" --sha256 "$env:MODEL_SHA" --output lab-results
+      - name: Upload measurements even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trazalio-lab-qwen-${{ matrix.model }}
+          path: lab-results/
+          if-no-files-found: warn
+          retention-days: 14

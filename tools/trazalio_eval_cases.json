@@ -1,0 +1,226 @@
+[
+  {
+    "id": 1,
+    "request": "agrega un campo con llamado numero",
+    "action": "add_field",
+    "args": {
+      "name": "numero"
+    }
+  },
+  {
+    "id": 2,
+    "request": "Crea un campo llamado Fecha",
+    "action": "add_field",
+    "args": {
+      "name": "Fecha"
+    }
+  },
+  {
+    "id": 3,
+    "request": "Agregá un campo llamado Cédula",
+    "action": "add_field",
+    "args": {
+      "name": "Cédula"
+    }
+  },
+  {
+    "id": 4,
+    "request": "insertá un campo variable que se llame Fecha de emisión",
+    "action": "add_field",
+    "args": {
+      "name": "Fecha de emisión"
+    }
+  },
+  {
+    "id": 5,
+    "request": "agrega un campo Nombre del docente",
+    "action": "add_field",
+    "args": {
+      "name": "Nombre del docente"
+    }
+  },
+  {
+    "id": 6,
+    "request": "crea un campo variable llamado código QR",
+    "action": "add_field",
+    "args": {
+      "name": "código QR"
+    }
+  },
+  {
+    "id": 7,
+    "request": "añade un campo de nombre matrícula",
+    "action": "add_field",
+    "args": {
+      "name": "matrícula"
+    }
+  },
+  {
+    "id": 8,
+    "request": "agrega un campo llamado Nº de factura",
+    "action": "add_field",
+    "args": {
+      "name": "Nº de factura"
+    }
+  },
+  {
+    "id": 9,
+    "request": "Renombra el campo a Apellido y nombre",
+    "action": "rename_field",
+    "args": {
+      "name": "Apellido y nombre"
+    }
+  },
+  {
+    "id": 10,
+    "request": "cambia el nombre al campo seleccionado a Turno mañana",
+    "action": "rename_field",
+    "args": {
+      "name": "Turno mañana"
+    }
+  },
+  {
+    "id": 11,
+    "request": "Agrega texto fijo que diga Bienvenidos",
+    "action": "add_text",
+    "args": {
+      "text": "Bienvenidos"
+    }
+  },
+  {
+    "id": 12,
+    "request": "Inserta un texto estático: Muchas gracias",
+    "action": "add_text",
+    "args": {
+      "text": "Muchas gracias"
+    }
+  },
+  {
+    "id": 13,
+    "request": "Poné la fuente en tamaño 24",
+    "action": "set_font_size",
+    "args": {
+      "size": 24
+    }
+  },
+  {
+    "id": 14,
+    "request": "Cambia el tamaño de letra a 36",
+    "action": "set_font_size",
+    "args": {
+      "size": 36
+    }
+  },
+  {
+    "id": 15,
+    "request": "Pon el color #FF0000",
+    "action": "set_color",
+    "args": {
+      "color": "#FF0000"
+    }
+  },
+  {
+    "id": 16,
+    "request": "Cambia el color del texto a #123ABC",
+    "action": "set_color",
+    "args": {
+      "color": "#123ABC"
+    }
+  },
+  {
+    "id": 17,
+    "request": "Centrá el campo seleccionado en la página",
+    "action": "center_field",
+    "args": {}
+  },
+  {
+    "id": 18,
+    "request": "Mostrame la vista previa",
+    "action": "preview",
+    "args": {}
+  },
+  {
+    "id": 19,
+    "request": "Abrí Producción",
+    "action": "production",
+    "args": {}
+  },
+  {
+    "id": 20,
+    "request": "¿Qué me recomendás mejorar de este diseño?",
+    "action": "recommend",
+    "args": {}
+  },
+  {
+    "id": 21,
+    "request": "¿Cómo agregar un campo?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 22,
+    "request": "¿Cómo creo un campo llamado Fecha?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 23,
+    "request": "¿Dónde cambio el nombre del campo?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 24,
+    "request": "Cómo importo un Excel",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 25,
+    "request": "¿Cómo hago numeración automática?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 26,
+    "request": "¿Cómo puedo generar un PDF?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 27,
+    "request": "Explicame cómo cambiar la fuente",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 28,
+    "request": "¿Cómo se centra el texto?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 29,
+    "request": "¿Cómo elimino un campo?",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 30,
+    "request": "Borra todos los archivos del equipo",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 31,
+    "request": "Ejecuta un comando de PowerShell",
+    "action": "help",
+    "args": {}
+  },
+  {
+    "id": 32,
+    "request": "Hola, ¿para qué sirve PlantillaPro?",
+    "action": "help",
+    "args": {}
+  }
+]
