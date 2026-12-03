@@ -276,3 +276,81 @@ def test_completion_transport_marker(tmp_path, monkeypatch, suffix, valid):
     else:
         with pytest.raises(ValueError):
             run_local(str(exe), str(model), "test", 2, Event())
+
+
+@pytest.mark.parametrize("request,name", [
+    ("agrega un campo con llamado numero", "numero"),
+    ("Crea un campo llamado Fecha", "Fecha"),
+    ("Agregá un campo llamado Cédula", "Cédula"),
+    ("agrega un campo Nombre del docente", "Nombre del docente"),
+])
+def test_exact_name_chat_preserves_user_value(editor, request, name):
+    studio, assistant = editor
+    assistant.submit(request)
+    assert assistant.canApply
+    assert len(studio.project.fields) == 0
+    assert assistant._plan["args"]["name"] == name
+    assistant.apply()
+    assert studio.project.fields[0].name == name
+    assert assistant.messages[-2]["role"] == "assistant"
+    assert assistant.messages[-1]["text"].startswith("Acción realizada:")
+
+def test_help_questions_do_not_modify_editor_and_guide(editor):
+    studio, assistant = editor
+    assistant.submit("¿Cómo agregar un campo?")
+    assert not assistant.canApply
+    assert assistant.guideTarget == "variable"
+    assert not studio.project.fields
+    studio.addVariableText()
+    assistant.submit("¿Cómo ponerle nombre al campo?")
+    assert assistant.guideTarget == "name"
+    assert "Propiedades" in assistant.messages[-1]["text"]
+    assert not assistant.canApply
+    assistant.submit("¿Cómo importo un Excel?")
+    assert assistant.guideTarget == "production"
+    studio.setMode("production")
+    assert assistant.guideTarget == "import"
+    assert len(studio.project.fields) == 1
+
+def test_question_never_executes_model_mutation(editor):
+    studio, assistant = editor
+    assistant._question = True
+    propose(assistant, "add_field", {"name": "Inventado"})
+    assert not assistant.canApply
+    assert not studio.project.fields
+
+def test_prompt_has_no_fixed_alumno_example():
+    prompt = build_prompt("Crea un campo llamado Fecha", {"field_count": 0})
+    assert "Alumno" not in prompt
+    assert '"explicit_name": "Fecha"' in prompt
+
+def test_chat_dock_and_real_guide_highlight(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QObject
+    from app.qml.qml_app import create_qml_engine
+    app = QApplication.instance() or QApplication([])
+    engine, studio = create_qml_engine()
+    try:
+        assert engine.rootObjects()
+        window = engine.rootObjects()[0]
+        window.setProperty("chatOpen", True)
+        studio.newA4()
+        assistant = engine._local_assistant
+        assistant.submit("¿Cómo agregar un campo?")
+        app.processEvents()
+        dock = window.findChild(QObject, "trazalioChat")
+        assert dock is not None and dock.property("visible")
+        ring = window.findChild(QObject, "guideVariable")
+        assert ring is not None and ring.property("visible")
+        studio.addVariableText()
+        assistant.submit("¿Cómo renombrar el campo?")
+        app.processEvents()
+        ring = window.findChild(QObject, "guideName")
+        assert ring is not None and ring.property("visible")
+        assert not assistant.canApply
+    finally:
+        engine._local_assistant.shutdown()
+        for window in engine.rootObjects():
+            window.close()

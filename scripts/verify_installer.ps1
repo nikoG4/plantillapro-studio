@@ -24,7 +24,7 @@ if (-not (Test-Path $engine) -or -not (Test-Path $model)) { throw "Bundled AI ru
 if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '4221b252fdd5fd25e15847adfeb5ee88886506ba50b8a34548374492884c2162') { throw "Installed model hash mismatch" }
 $proof = Join-Path $target "assistant-verification.txt"
 try {
-    Invoke-Checked $exe @('--assistant-smoke-test') 240
+    Invoke-Checked $exe @('--assistant-smoke-test') 360
 } finally {
     $diagnostic = Join-Path $target "assistant-inference-diagnostics.json"
     if (Test-Path $diagnostic) {

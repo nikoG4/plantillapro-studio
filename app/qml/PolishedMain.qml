@@ -20,6 +20,18 @@ ApplicationWindow {
     readonly property color primarySoft: "#eef2ff"
     readonly property color panel: "#ffffff"
     property string inspectorTab: "properties"
+    property bool chatOpen: false
+    readonly property string guideTarget: ((localAssistant.guideTarget === "name" || localAssistant.guideTarget === "font") && inspectorTab !== "properties") ? "properties" : localAssistant.guideTarget
+
+    component GuideRing: Rectangle {
+        anchors.fill: parent
+        anchors.margins: -2
+        color: "transparent"
+        border.color: "#d97706"
+        border.width: 3
+        radius: 10
+        z: 100
+    }
 
     component SoftButton: Button {
         id: c
@@ -108,84 +120,143 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
-        id: assistantDialog
-        title: "Trazalio · Asistente local experimental"
-        modal: false
-        width: Math.min(560, root.width - 40)
-        x: root.width - width - 24
-        y: 76
-        closePolicy: Popup.CloseOnEscape
-        standardButtons: Dialog.Close
-        onClosed: localAssistant.cancel()
-        contentItem: ColumnLayout {
-            spacing: 10
-            Text {
-                Layout.fillWidth: true
-                text: "Tu asistente de diseño · Sin servidor · CPU bajo demanda"
-                color: root.muted
-                wrapMode: Text.WordWrap
-            }
+    // The chat is a dock, not a modal overlay; all guided editor controls stay accessible.
+    Rectangle {
+        id: chatPanel
+        objectName: "trazalioChat"
+        visible: root.chatOpen
+        width: visible ? Math.min(370, Math.max(310, root.width * 0.26)) : 0
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        z: 10
+        color: "#ffffff"
+        border.width: 1
+        border.color: root.border
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 12
             RowLayout {
                 Layout.fillWidth: true
-                Button { text: "Motor…"; enabled: !localAssistant.busy; onClicked: localAssistant.chooseEngine() }
-                Button { text: "Modelo…"; enabled: !localAssistant.busy; onClicked: localAssistant.chooseModel() }
-                Item { Layout.fillWidth: true }
-                Text { text: "Hilos"; color: root.muted }
-                SpinBox {
-                    from: 1
-                    to: 4
-                    value: localAssistant.threads
+                Rectangle {
+                    width: 34; height: 34; radius: 11; color: root.primary
+                    Text { anchors.centerIn: parent; text: "T"; color: "white"; font.pixelSize: 18; font.weight: Font.Bold }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text { text: "Trazalio"; color: root.ink; font.pixelSize: 17; font.weight: Font.DemiBold }
+                    Text { text: localAssistant.ready ? "Asistente local · Experimental" : "Ayuda integrada · Sin motor"; color: root.muted; font.pixelSize: 11 }
+                }
+                SoftButton { text: "×"; onClicked: root.chatOpen = false }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: root.border }
+            ListView {
+                id: chatMessages
+                objectName: "trazalioMessages"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 12
+                model: localAssistant.messages
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                onCountChanged: Qt.callLater(function() { chatMessages.positionViewAtEnd() })
+                delegate: Item {
+                    id: chatMessage
+                    required property var modelData
+                    width: chatMessages.width - 10
+                    height: bubble.height + 4
+                    Rectangle {
+                        id: bubble
+                        width: chatMessage.width * 0.91
+                        height: messageText.implicitHeight + 24
+                        x: chatMessage.modelData.role === "user" ? chatMessage.width - width : 0
+                        radius: 14
+                        color: chatMessage.modelData.role === "user" ? root.primary : "#f1f5f9"
+                        Text {
+                            id: messageText
+                            x: 12; y: 12
+                            width: parent.width - 24
+                            text: chatMessage.modelData.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: chatMessage.modelData.role === "user" ? "white" : root.ink
+                            font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.guideTarget !== ""
+                Layout.fillWidth: true
+                implicitHeight: guideInfo.implicitHeight + 18
+                radius: 10
+                color: "#fffbeb"
+                border.color: "#f59e0b"
+                RowLayout {
+                    id: guideInfo
+                    anchors.fill: parent; anchors.margins: 9
+                    Text { Layout.fillWidth: true; text: "Seguí el control resaltado en el editor."; wrapMode: Text.WordWrap; color: "#92400e"; font.pixelSize: 12 }
+                    SoftButton { text: "Listo"; onClicked: localAssistant.clearGuide() }
+                }
+            }
+            RowLayout {
+                visible: localAssistant.canApply
+                Layout.fillWidth: true
+                PrimaryButton { text: "Aplicar"; iconKind: "plus"; Layout.fillWidth: true; onClicked: localAssistant.apply() }
+                SoftButton { text: "Descartar"; onClicked: localAssistant.cancel() }
+            }
+            RowLayout {
+                visible: localAssistant.busy
+                Layout.fillWidth: true
+                BusyIndicator { running: localAssistant.busy; Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
+                Text { text: "Pensando…"; Layout.fillWidth: true; color: root.muted; font.pixelSize: 12 }
+                SoftButton { text: "Detener"; onClicked: localAssistant.cancel() }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 88
+                radius: 13
+                border.width: 1
+                border.color: assistantInput.activeFocus ? root.primary : root.border
+                color: "#f8fafc"
+                TextArea {
+                    id: assistantInput
+                    objectName: "trazalioInput"
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    background: null
+                    placeholderText: "Escribí una pregunta o instrucción…"
+                    placeholderTextColor: root.muted
+                    color: root.ink
+                    font.pixelSize: 13
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
                     enabled: !localAssistant.busy
-                    onValueModified: localAssistant.setThreads(value)
+                    Keys.onReturnPressed: function(event) {
+                        if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
+                        chatPanel.sendMessage()
+                        event.accepted = true
+                    }
                 }
-            }
-            Text {
-                Layout.fillWidth: true
-                text: localAssistant.configSummary
-                color: root.muted
-                elide: Text.ElideMiddle
-            }
-            TextArea {
-                id: assistantInput
-                Layout.fillWidth: true
-                Layout.preferredHeight: 94
-                placeholderText: "Ej.: Agrega un campo llamado Nombre del alumno"
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                enabled: !localAssistant.busy
             }
             RowLayout {
                 Layout.fillWidth: true
-                Button { text: "Crear campo"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "Agrega un campo llamado Nombre del alumno" }
-                Button { text: "Vista previa"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "Mostrame la vista previa" }
-                Button { text: "Recomendar"; enabled: !localAssistant.busy; onClicked: assistantInput.text = "¿Qué me recomendás hacer ahora?" }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Button {
-                    text: "Enviar"
-                    enabled: localAssistant.ready && !localAssistant.busy && assistantInput.text.trim().length > 0
-                    onClicked: localAssistant.submit(assistantInput.text)
-                }
-                Button { text: "Cancelar / descartar"; onClicked: localAssistant.cancel() }
-                BusyIndicator { running: localAssistant.busy; visible: running; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
+                SoftButton { text: "Nuevo chat"; enabled: !localAssistant.busy; onClicked: localAssistant.resetChat() }
                 Item { Layout.fillWidth: true }
+                PrimaryButton { text: "Enviar"; iconKind: "front"; enabled: !localAssistant.busy && assistantInput.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: chatPanel.sendMessage() }
             }
-            TextArea {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 150
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.Wrap
-                text: localAssistant.message
-            }
-            Button {
-                Layout.fillWidth: true
-                text: "Aplicar acción propuesta"
-                enabled: localAssistant.canApply
-                onClicked: localAssistant.apply()
-            }
+            Text { Layout.fillWidth: true; text: "La IA puede equivocarse. Confirmá las acciones antes de aplicarlas."; wrapMode: Text.WordWrap; color: root.muted; font.pixelSize: 10 }
+        }
+        function sendMessage() {
+            var request = assistantInput.text.trim()
+            if (request.length === 0 || localAssistant.busy) return
+            localAssistant.submit(request)
+            assistantInput.clear()
+            assistantInput.forceActiveFocus()
         }
     }
 
@@ -213,16 +284,16 @@ ApplicationWindow {
                 width: 224; height: 42; radius: 13; color: "#f1f5f9"
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 4; spacing: 3
-                    SoftButton { text: "Diseño"; active: studio.mode === "design"; Layout.fillWidth: true; onClicked: studio.setMode("design") }
-                    SoftButton { text: "Producción"; active: studio.mode === "production"; Layout.fillWidth: true; onClicked: studio.setMode("production") }
+                    SoftButton { text: "Diseño"; active: studio.mode === "design"; Layout.fillWidth: true; onClicked: studio.setMode("design"); GuideRing { visible: root.guideTarget === "design" } }
+                    SoftButton { text: "Producción"; active: studio.mode === "production"; Layout.fillWidth: true; onClicked: studio.setMode("production"); GuideRing { visible: root.guideTarget === "production" } }
                 }
             }
             Item { Layout.fillWidth: true }
-            SoftButton { text:"Trazalio β"; onClicked:assistantDialog.open() }
+            SoftButton { text:"Trazalio β"; active:root.chatOpen; onClicked:root.chatOpen = !root.chatOpen }
             SoftButton { text:"Actualizaciones"; onClicked:updateDialog.open() }
-            ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4() }
+            ModernIconButton { iconKind: "new"; tip: "Nuevo A4"; onClicked: studio.newA4(); GuideRing { visible: root.guideTarget === "new" } }
             ModernIconButton { iconKind: "open"; tip: "Abrir proyecto"; onClicked: studio.openProject() }
-            ModernIconButton { iconKind: "save"; tip: "Guardar proyecto"; onClicked: studio.saveProject() }
+            ModernIconButton { iconKind: "save"; tip: "Guardar proyecto"; onClicked: studio.saveProject(); GuideRing { visible: root.guideTarget === "save" } }
             Rectangle { width: 1; height: 28; color: root.border }
             ModernIconButton { iconKind: "export"; tip: "Ir a Producción"; accent: true; onClicked: studio.setMode("production") }
         }
@@ -230,6 +301,7 @@ ApplicationWindow {
 
     StackLayout {
         anchors.fill: parent
+        anchors.rightMargin: chatPanel.width
         currentIndex: studio.mode === "welcome" ? 0 : (studio.mode === "design" ? 1 : 2)
 
         Item {
@@ -298,17 +370,18 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.fill: parent; anchors.topMargin: 14; anchors.bottomMargin: 14; spacing: 9
                     ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "text"; tip: "Texto fijo"; onClicked: studio.addStaticText() }
-                    ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "variable"; tip: "Campo variable"; onClicked: studio.addVariableText() }
+                    ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "variable"; tip: "Campo variable"; onClicked: studio.addVariableText(); GuideRing { objectName:"guideVariable"; visible: root.guideTarget === "variable" } }
                     ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "image"; tip: "Imagen"; onClicked: studio.addImage() }
                     ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "shape"; tip: "Rectángulo"; onClicked: studio.addRectangle() }
                     Item { Layout.fillHeight: true }
-                    ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "image"; tip: "Imagen de fondo"; onClicked: studio.loadBackground() }
+                    ModernIconButton { Layout.alignment: Qt.AlignHCenter; iconKind: "image"; tip: "Imagen de fondo"; onClicked: studio.loadBackground(); GuideRing { visible: root.guideTarget === "background" } }
                 }
             }
 
             Rectangle {
                 id: workspace
                 Layout.fillWidth: true; Layout.fillHeight: true; color: "#eef1f6"
+                GuideRing { visible: root.guideTarget === "canvas" }
                 property real docScale: Math.max(0.04, Math.min((width - 150) / Math.max(1, studio.documentWidth), (height - 150) / Math.max(1, studio.documentHeight)))
 
                 Rectangle {
@@ -428,7 +501,7 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.fill: parent; spacing: 0
                     RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 56; anchors.leftMargin: 8; anchors.rightMargin: 8
-                        SoftButton { text:"Propiedades"; active: root.inspectorTab === "properties"; Layout.fillWidth:true; onClicked: root.inspectorTab="properties" }
+                        SoftButton { text:"Propiedades"; active: root.inspectorTab === "properties"; Layout.fillWidth:true; onClicked: root.inspectorTab="properties"; GuideRing { visible: root.guideTarget === "properties" } }
                         SoftButton { text:"Capas"; active: root.inspectorTab === "layers"; Layout.fillWidth:true; onClicked: root.inspectorTab="layers" }
                     }
                     Rectangle { Layout.fillWidth:true; height:1; color:root.border }
@@ -467,11 +540,11 @@ ApplicationWindow {
                                     Text { id:kindLabel; anchors.centerIn:parent; text:studio.selectedData.kind === "variable" ? "CAMPO VARIABLE" : (studio.selectedData.kind === "text" ? "TEXTO FIJO" : (studio.selectedData.kind === "image" ? "IMAGEN" : "FORMA")); color:root.primary; font.pixelSize:10; font.weight:Font.DemiBold }
                                 }
                                 Text { visible:studio.selectedId !== ""; text:"Nombre"; color:root.muted; font.pixelSize:11 }
-                                FieldBox { visible:studio.selectedId !== ""; Layout.fillWidth:true; text:studio.selectedData.name || ""; onEditingFinished:studio.setSelectedName(text) }
+                                FieldBox { visible:studio.selectedId !== ""; Layout.fillWidth:true; text:studio.selectedData.name || ""; onEditingFinished:studio.setSelectedName(text); GuideRing { objectName:"guideName"; visible: root.guideTarget === "name" } }
                                 Text { visible:studio.selectedData.kind === "text"; text:"Contenido"; color:root.muted; font.pixelSize:11 }
                                 TextArea { visible:studio.selectedData.kind === "text"; Layout.fillWidth:true; Layout.preferredHeight:84; text:studio.selectedData.template || ""; color:root.ink; font.pixelSize:13; wrapMode:TextEdit.Wrap; background:Rectangle{radius:10;color:"#f8fafc";border.width:1;border.color:root.border}; onEditingFinished:studio.setSelectedText(text) }
                                 Text { visible: studio.selectedData.kind === "text" || studio.selectedData.kind === "variable"; text:"Fuente"; color:root.muted; font.pixelSize:11 }
-                                ModernSelect { objectName: "fontSelector"; visible: studio.selectedData.kind === "text" || studio.selectedData.kind === "variable"; Layout.fillWidth:true; model:studio.fontFamilies; currentIndex:find(studio.selectedData.fontFamily || ""); onActivated:studio.setSelectedFontFamily(currentText) }
+                                ModernSelect { objectName: "fontSelector"; visible: studio.selectedData.kind === "text" || studio.selectedData.kind === "variable"; Layout.fillWidth:true; model:studio.fontFamilies; currentIndex:find(studio.selectedData.fontFamily || ""); onActivated:studio.setSelectedFontFamily(currentText); GuideRing { visible: root.guideTarget === "font" } }
                                 Text { visible: (studio.selectedData.kind === "text" || studio.selectedData.kind === "variable") && !studio.selectedData.fontAvailable; Layout.fillWidth:true; wrapMode:Text.WordWrap; text:"Fuente no instalada: " + (studio.selectedData.fontFamily || ""); color:"#b45309"; font.pixelSize:11 }
                                 RowLayout { visible: studio.selectedData.kind === "text" || studio.selectedData.kind === "variable"; Layout.fillWidth:true
                                     CheckBox { text:"Negrita"; checked:Boolean(studio.selectedData.bold); onClicked:studio.setSelectedBold(checked) }
@@ -536,7 +609,7 @@ ApplicationWindow {
                                         ColumnLayout { anchors.fill:parent;anchors.margins:15;spacing:8
                                             RowLayout { Layout.fillWidth:true
                                                 ColumnLayout { Layout.fillWidth:true;spacing:1;Text{text:modelData.name;color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold};Text{text:"Campo variable";color:root.muted;font.pixelSize:10} }
-                                                ComboBox { model:["Lista / columna","Numeración automática"]; currentIndex:modelData.source === "numbering" ? 1 : 0; onActivated:studio.setVariableSource(modelData.id,index===1?"numbering":"column") }
+                                                ComboBox { model:["Lista / columna","Numeración automática"]; currentIndex:modelData.source === "numbering" ? 1 : 0; onActivated:studio.setVariableSource(modelData.id,index===1?"numbering":"column"); GuideRing { visible: root.guideTarget === "numbering" } }
                                             }
                                             RowLayout { visible:modelData.source !== "numbering";Layout.fillWidth:true;Text{text:"Columna";color:root.muted;font.pixelSize:11};ComboBox{Layout.fillWidth:true;model:modelData.columns;currentIndex:modelData.columns.indexOf(modelData.column);onActivated:studio.setVariableColumn(modelData.id,currentText)} }
                                             GridLayout { visible:modelData.source === "numbering";columns:4;Layout.fillWidth:true;columnSpacing:8;rowSpacing:6
@@ -563,11 +636,11 @@ ApplicationWindow {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     ModernSelect { id: csvMode; Layout.fillWidth: true; model: ["CSV: automático", "Con encabezados", "Sin encabezados"] }
-                                    ModernIconButton { iconKind:"data"; tip:"Importar CSV / Excel / TXT"; onClicked: studio.importDataMode(["auto","header","no_header"][csvMode.currentIndex]) }
+                                    ModernIconButton { iconKind:"data"; tip:"Importar CSV / Excel / TXT"; onClicked: studio.importDataMode(["auto","header","no_header"][csvMode.currentIndex]); GuideRing { visible: root.guideTarget === "import" } }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    PrimaryButton { text:"Agregar fila"; iconKind:"plus"; secondary:true; Layout.fillWidth:true; onClicked:studio.addEmptyDataRow() }
+                                    PrimaryButton { text:"Agregar fila"; iconKind:"plus"; secondary:true; Layout.fillWidth:true; onClicked:studio.addEmptyDataRow(); GuideRing { visible: root.guideTarget === "addrow" } }
                                     PrimaryButton { text:"Limpiar filas"; iconKind:"trash"; secondary:true; Layout.fillWidth:true; enabled:studio.dataRowCount>0; onClicked:clearRowsDialog.open() }
                                 }
                                 Dialog {
@@ -615,7 +688,7 @@ ApplicationWindow {
                                 Rectangle{Layout.fillWidth:true;height:1;color:root.border}
                                 Text{text:"Resumen";color:root.ink;font.pixelSize:15;font.weight:Font.DemiBold}
                                 Text{text:studio.productionSummary;color:root.muted;font.pixelSize:11;wrapMode:Text.WordWrap;Layout.fillWidth:true}
-                                PrimaryButton{text:"Generar PDF";iconKind:"export";Layout.fillWidth:true;onClicked:studio.exportPdf()}
+                                PrimaryButton{text:"Generar PDF";iconKind:"export";Layout.fillWidth:true;onClicked:studio.exportPdf(); GuideRing { visible: root.guideTarget === "pdf" } }
                                 PrimaryButton{text:"Exportar imágenes";iconKind:"image";secondary:true;Layout.fillWidth:true;onClicked:studio.exportImages()}
                             }
                         }

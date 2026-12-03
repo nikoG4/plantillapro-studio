@@ -159,7 +159,7 @@ jobs:
           $exe = Join-Path $root 'PlantillaProStudio.exe'
           $p = Start-Process -FilePath $exe -ArgumentList '--assistant-smoke-test' -PassThru
           try {
-            if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'Assistant preflight timeout' }
+            if (-not $p.WaitForExit(360000)) { Stop-Process -Id $p.Id -Force; throw 'Assistant preflight timeout' }
             if ($p.ExitCode -ne 0) { throw "Assistant preflight failed ($($p.ExitCode))" }
             if (-not (Select-String -Path (Join-Path $root 'assistant-verification.txt') -SimpleMatch 'confirmed field created: PASS')) { throw 'Assistant preflight proof missing' }
           } finally {

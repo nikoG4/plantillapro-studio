@@ -14,7 +14,9 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QVBoxLayout, QApplic
 
 from app.core.document_base import document_base_path
 from app.core.document_renderer import render_document
-from app.core.local_assistant import MUTATIONS, build_prompt, run_local
+from app.core.local_assistant import MUTATIONS, build_prompt, run_local, parse_plan
+from app.core.assistant_help import HELP, help_topic, exact_plan, is_question
+import json
 from app.core.models import TextField
 from app.core.production import build_production_rows, production_errors
 
@@ -34,6 +36,9 @@ class LocalAssistant(QObject):
         default_model = root / "trazalio" / "models" / "ggml-model-i2_s.gguf"
 
         def configured_path(env, key, default):
+            # Installed builds always prefer the bundled, verified runtime.
+            if getattr(sys, "frozen", False):
+                return str(default)
             explicit = os.environ.get(env)
             if explicit:
                 return explicit
@@ -44,9 +49,13 @@ class LocalAssistant(QObject):
 
         self._exe = configured_path("PLANTILLAPRO_BITNET_EXE", "exe", default_exe)
         self._model = configured_path("PLANTILLAPRO_BITNET_MODEL", "model", default_model)
-        self._threads = max(1, min(4, self.settings.value("threads", 2, type=int)))
+        self._threads = max(1, min(4, os.cpu_count() or 1))
         self._busy = False
-        self._message = "Bienvenido a Trazalio. Configura BitNet para comenzar. El modelo solo se carga al enviar una solicitud."
+        self._message = "¡Hola! Soy Trazalio. Puedo ayudarte a diseñar, explicarte cómo usar PlantillaPro y mostrarte dónde hacer clic."
+        self._messages = [{"role": "assistant", "text": self._message}]
+        self._guide = ""
+        self._question = False
+        self._last_request = ""
         self._plan = None
         self._revision = 0
         self._request_revision = 0
@@ -67,7 +76,48 @@ class LocalAssistant(QObject):
         if self._plan is not None:
             self._plan = None
             self._message = "El editor cambió. Volvé a pedir la acción."
+            self._append("assistant", self._message)
             self.changed.emit()
+        elif self._guide:
+            self.changed.emit()
+
+    def _append(self, role, text):
+        self._messages = (self._messages + [{"role": role, "text": str(text)}])[-80:]
+
+    @Property("QVariantList", notify=changed)
+    def messages(self):
+        return self._messages
+
+    @Property(str, notify=changed)
+    def guideTarget(self):
+        guide = self._guide
+        mode = self.studio.mode
+        if not guide:
+            return ""
+        if mode == "welcome":
+            return "new"
+        if guide in ("variable", "name", "font", "background"):
+            if mode != "design":
+                return "design"
+            if guide in ("name", "font") and not self.studio.selectedId:
+                return "canvas" if self.studio.project.fields else "variable"
+        if guide in ("import", "addrow", "numbering", "pdf") and mode != "production":
+            return "production"
+        return guide
+
+    @Slot()
+    def clearGuide(self):
+        self._guide = ""
+        self.changed.emit()
+
+    @Slot()
+    def resetChat(self):
+        if self._busy:
+            return
+        self._plan = None
+        self._guide = ""
+        self._messages = [{"role": "assistant", "text": "¿En qué te puedo ayudar?"}]
+        self.changed.emit()
 
     @Property(bool, notify=changed)
     def busy(self):
@@ -138,15 +188,39 @@ class LocalAssistant(QObject):
         if self._busy:
             return
         request = request.strip()
-        if not request or len(request) > 600 or not self.ready:
-            self._message = "Escribí una solicitud de hasta 600 caracteres y configurá el motor y modelo."
+        if not request or len(request) > 600:
+            self._message = "Escribí una solicitud de hasta 600 caracteres."
             self.changed.emit()
             return
         self._plan = None
+        self._guide = ""
+        self._question = is_question(request)
+        self._last_request = request
+        self._append("user", request)
+        self._request_revision = self._revision
+        self._cancel = threading.Event()
+        topic = help_topic(request)
+        if topic:
+            self._message, self._guide = HELP[topic]
+            self._append("assistant", self._message)
+            self.changed.emit()
+            return
+        direct = exact_plan(request)
+        if direct:
+            self._complete(parse_plan(json.dumps(direct)), "", 0)
+            return
+        if not self.ready:
+            self._message = "El motor local no está disponible. Reinstalá la beta completa; la ayuda integrada sigue funcionando."
+            self._append("assistant", self._message)
+            self.changed.emit()
+            return
         try:
-            prompt = build_prompt(request, self._context())
+            context = self._context()
+            context["recent_chat"] = self._messages[-5:-1]
+            prompt = build_prompt(request, context)
         except Exception:
             self._message = "No se pudo preparar el contexto del editor. Revisá el documento y volvé a intentar."
+            self._append("assistant", self._message)
             self.changed.emit()
             return
         self._request_revision = self._revision
@@ -171,6 +245,7 @@ class LocalAssistant(QObject):
             self._worker = None
             self._busy = False
             self._message = "No se pudo iniciar la inferencia. Volvé a intentar."
+            self._append("assistant", self._message)
             self.changed.emit()
 
     @Slot()
@@ -181,6 +256,7 @@ class LocalAssistant(QObject):
         else:
             self._plan = None
             self._message = "Solicitud descartada."
+            self._append("assistant", self._message)
         self.changed.emit()
 
     @Slot()
@@ -199,16 +275,19 @@ class LocalAssistant(QObject):
             self._message = "No se pudo interpretar la solicitud: " + error[:350]
         elif self._revision != self._request_revision:
             self._message = "El editor cambió durante la inferencia. Volvé a pedir la acción."
+        elif self._question and plan["action"] not in ("help", "recommend"):
+            self._message = "Puedo explicarte cómo hacerlo. Decime qué parte del editor querés aprender; no se realizó ninguna acción."
         elif plan["action"] in ("help", "recommend"):
             self._message = plan["message"]
             if plan["action"] == "recommend":
                 warnings = production_errors(self.studio.project.fields, self.studio.project.data)
                 if warnings:
                     self._message += "\n\nComprobaciones del editor:\n" + "\n".join(warnings[:5])
-            self._message += f"\n\n{elapsed:.1f} s · modelo descargado de RAM."
+
         else:
             self._plan = plan
-            self._message = plan["message"] + "\n\nAcción propuesta: " + self._describe(plan) + f"\n{elapsed:.1f} s · modelo descargado de RAM."
+            self._message = "Acción propuesta: " + self._describe(plan) + ". Confirmá para aplicar."
+        self._append("assistant", self._message)
         self.changed.emit()
 
     def _describe(self, plan):
@@ -232,6 +311,7 @@ class LocalAssistant(QObject):
             self._message = "Acción realizada: " + self._describe(plan)
         except Exception as exc:
             self._message = "No se pudo aplicar: " + str(exc)
+        self._append("assistant", self._message)
         self.changed.emit()
 
     def _execute(self, plan):
