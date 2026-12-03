@@ -22,6 +22,9 @@ from app.core.assistant_candidate import explicit_route, guard_candidate
 # Bound only the message; action and arguments still come from real inference.
 # The UI supplies grounded explanations separately.
 COMPACT_GRAMMAR = PLAN_GRAMMAR.replace('ws string ws "}"\n', 'ws short-message ws "}"\n', 1) + '\nshort-message ::= "\\\"" "\\\""'
+# Prevent unbounded whitespace loops observed in lab #5; no output repair.
+COMPACT_GRAMMAR = COMPACT_GRAMMAR.replace(r'ws ::= [ \t\n\r]*', 'ws ::= " "?')
+assert 'ws ::= " "?' in COMPACT_GRAMMAR
 assert COMPACT_GRAMMAR != PLAN_GRAMMAR and 'ws short-message ws' in COMPACT_GRAMMAR
 
 LABELS = list(ACTIONS)
