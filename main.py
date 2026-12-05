@@ -43,19 +43,24 @@ def main() -> int:
         return 2
     if "--assistant-smoke-test" in sys.argv:
         from threading import Event
-        from app.core.local_assistant import build_prompt, run_local
-        from app.qml.local_assistant_bridge import LocalAssistant
+        import json
+        import time
         assistant = engine._local_assistant
         bridge.newA4()
+        diagnostics = []
         try:
             if not assistant.ready:
                 raise RuntimeError("Bundled assistant not ready")
-            # Genuine model inference on distinct names, not the training/example name.
+            # Genuine model inference, including raw plans before the guard.
             for request, expected in (("Crea un campo llamado Fecha", "Fecha"),
-                                      ("Agrega un campo con llamado numero", "numero")):
-                plan = run_local(assistant._exe, assistant._model, build_prompt(request, assistant._context()),
-                                 2, Event(), timeout=90,
-                                 diagnostic_path=Path(sys.executable).resolve().parent / "assistant-inference-diagnostics.json")
+                                      ("Agrega un campo con llamado numero", "numero"),
+                                      ("Agregá un campo llamado Cédula", "Cédula")):
+                started = time.monotonic()
+                plan, raw, source = assistant._qwen.infer(request, Event())
+                diagnostics.append({"request": request, "raw": raw, "guarded": plan, "source": source,
+                                    "seconds": time.monotonic() - started})
+                if raw["action"] != "add_field" or raw["args"].get("name") != expected:
+                    raise RuntimeError(f"Raw inference wrong action/name: {raw!r}; expected {expected!r}")
                 if plan["action"] != "add_field" or plan["args"]["name"] != expected:
                     raise RuntimeError(f"Real inference wrong action/name: {plan!r}; expected {expected!r}")
                 assistant._request_revision = assistant._revision
@@ -65,21 +70,36 @@ def main() -> int:
                 assistant.apply()
                 if not any(field.name == expected and field.is_variable() for field in bridge.project.fields):
                     raise RuntimeError("Assistant did not create the requested field")
-            # Exercise actual chat route and real editor guide; questions cannot mutate.
-            assistant.submit("agrega un campo llamado Cédula")
+            # Actual chat worker must use the persistent engine, not a direct exact-name route.
+            assistant.submit("Cambia el tamaño de fuente a 18")
+            deadline = time.monotonic() + 50
+            while assistant.busy and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(.02)
+            if assistant.busy or not assistant.canApply or assistant._plan["action"] != "set_font_size" or assistant._plan["args"] != {"size": 18}:
+                raise RuntimeError("Real QML chat inference failed: " + assistant.message)
             assistant.apply()
-            if not any(field.name == "Cédula" for field in bridge.project.fields):
-                raise RuntimeError("Exact-name chat action failed")
+            if not any(field.style.font_size == 18 for field in bridge.project.fields):
+                raise RuntimeError("QML chat font action did not update editor")
             count = len(bridge.project.fields)
+            help_plan, help_raw, help_source = assistant._qwen.infer("¿Cómo le pongo nombre a un campo?", Event())
+            diagnostics.append({"request": "¿Cómo le pongo nombre a un campo?", "raw": help_raw,
+                                "guarded": help_plan, "source": help_source})
+            if help_plan["action"] != "help":
+                raise RuntimeError("Real help inference proposed a change")
             assistant.submit("¿Cómo le pongo nombre a un campo?")
             if assistant.canApply or assistant.guideTarget != "name" or len(bridge.project.fields) != count:
                 raise RuntimeError("Help guide did not remain read-only")
             Path(sys.executable).resolve().parent.joinpath("assistant-verification.txt").write_text(
-                "Bundled BitNet: ready; real Spanish inference: valid add_field; confirmed field created: PASS; distinct real names, exact-name chat, read-only guide: PASS",
+                "Bundled Qwen 0.5B: ready; real Spanish raw and guarded inference: Fecha, numero, Cédula; confirmed field created: PASS; real QML chat, read-only guide: PASS",
                 encoding="utf-8")
         except Exception as exc:
             Path(sys.executable).resolve().parent.joinpath("assistant-verification.txt").write_text(str(exc), encoding="utf-8")
             return 3
+        finally:
+            assistant.shutdown()
+            Path(sys.executable).resolve().parent.joinpath("assistant-inference-diagnostics.json").write_text(
+                json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
         for window in engine.rootObjects():
             window.close()
         return 0

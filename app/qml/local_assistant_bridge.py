@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QVBoxLayout, QApplic
 
 from app.core.document_base import document_base_path
 from app.core.document_renderer import render_document
-from app.core.local_assistant import MUTATIONS, build_prompt, run_local, parse_plan
+from app.core.local_assistant import MUTATIONS, parse_plan
+from app.core.assistant_qwen import QwenAssistant
 from app.core.assistant_help import HELP, help_topic, exact_plan, is_question
 import json
 from app.core.models import TextField
@@ -32,8 +33,8 @@ class LocalAssistant(QObject):
         root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
         if getattr(sys, "frozen", False) and os.environ.get("PLANTILLAPRO_INSTALL_ROOT"):
             root = Path(os.environ["PLANTILLAPRO_INSTALL_ROOT"])
-        default_exe = root / "trazalio" / "engine" / ("llama-completion.exe" if os.name == "nt" else "llama-completion")
-        default_model = root / "trazalio" / "models" / "ggml-model-i2_s.gguf"
+        default_exe = root / "trazalio" / "engine" / ("llama-server.exe" if os.name == "nt" else "llama-server")
+        default_model = root / "trazalio" / "models" / "qwen2.5-0.5b-instruct-q4_k_m.gguf"
 
         def configured_path(env, key, default):
             # Installed builds always prefer the bundled, verified runtime.
@@ -47,9 +48,10 @@ class LocalAssistant(QObject):
                 return saved
             return str(default) if default.is_file() or not saved else saved
 
-        self._exe = configured_path("PLANTILLAPRO_BITNET_EXE", "exe", default_exe)
-        self._model = configured_path("PLANTILLAPRO_BITNET_MODEL", "model", default_model)
-        self._threads = max(1, min(4, os.cpu_count() or 1))
+        self._exe = configured_path("PLANTILLAPRO_QWEN_EXE", "qwen_exe", default_exe)
+        self._model = configured_path("PLANTILLAPRO_QWEN_MODEL", "qwen_model", default_model)
+        self._threads = max(1, min(2, os.cpu_count() or 1))
+        self._qwen = QwenAssistant(self._exe, self._model, self._threads)
         self._busy = False
         self._message = "¡Hola! Soy Trazalio. Puedo ayudarte a diseñar, explicarte cómo usar PlantillaPro y mostrarte dónde hacer clic."
         self._messages = [{"role": "assistant", "text": self._message}]
@@ -143,31 +145,38 @@ class LocalAssistant(QObject):
     def canApply(self):
         return self._plan is not None and not self._busy
 
+    def _reset_runtime(self):
+        self._qwen.close()
+        self._qwen = QwenAssistant(self._exe, self._model, self._threads)
+
     @Slot(int)
     def setThreads(self, value):
         if not self._busy:
-            self._threads = max(1, min(4, value))
+            self._threads = max(1, min(2, value, os.cpu_count() or 1))
+            self._reset_runtime()
             self.settings.setValue("threads", self._threads)
             self.changed.emit()
 
     @Slot()
     def chooseEngine(self):
-        if self._busy:
+        if self._busy or getattr(sys, "frozen", False):
             return
-        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar llama-completion de BitNet", self._exe)
+        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar llama-server de desarrollo", self._exe)
         if path:
             self._exe = path
-            self.settings.setValue("exe", path)
+            self.settings.setValue("qwen_exe", path)
+            self._reset_runtime()
             self.changed.emit()
 
     @Slot()
     def chooseModel(self):
-        if self._busy:
+        if self._busy or getattr(sys, "frozen", False):
             return
-        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar modelo BitNet", self._model, "Modelo GGUF (*.gguf)")
+        path, _ = QFileDialog.getOpenFileName(None, "Seleccionar modelo Qwen verificado", self._model, "Modelo GGUF (*.gguf)")
         if path:
             self._model = path
-            self.settings.setValue("model", path)
+            self.settings.setValue("qwen_model", path)
+            self._reset_runtime()
             self.changed.emit()
 
     def _context(self):
@@ -215,9 +224,7 @@ class LocalAssistant(QObject):
             self.changed.emit()
             return
         try:
-            context = self._context()
-            context["recent_chat"] = self._messages[-5:-1]
-            prompt = build_prompt(request, context)
+            self._context()  # Preserve validation of the editor snapshot; compact prompt is single-turn.
         except Exception:
             self._message = "No se pudo preparar el contexto del editor. Revisá el documento y volvé a intentar."
             self._append("assistant", self._message)
@@ -227,18 +234,18 @@ class LocalAssistant(QObject):
         self._cancel = threading.Event()
         self._busy = True
         self._message = "Procesando localmente… Podés continuar trabajando."
-        exe, model, threads, cancel = self._exe, self._model, self._threads, self._cancel
+        candidate, cancel = self._qwen, self._cancel
         self.changed.emit()
 
         def work():
             started = time.monotonic()
             try:
-                result = run_local(exe, model, prompt, threads, cancel)
+                result, _, _ = candidate.infer(request, cancel)
                 self._finished.emit(result, "", time.monotonic() - started)
             except Exception as exc:
                 self._finished.emit(None, str(exc), time.monotonic() - started)
 
-        self._worker = threading.Thread(target=work, name="PlantillaPro-BitNet", daemon=True)
+        self._worker = threading.Thread(target=work, name="PlantillaPro-Qwen", daemon=True)
         try:
             self._worker.start()
         except RuntimeError:
@@ -264,6 +271,7 @@ class LocalAssistant(QObject):
         self._cancel.set()
         if self._worker and self._worker.is_alive():
             self._worker.join(2)
+        self._qwen.close()
 
     @Slot(object, str, float)
     def _complete(self, plan, error, elapsed):

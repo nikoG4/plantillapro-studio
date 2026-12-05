@@ -64,6 +64,10 @@ class LlamaServer:
         return json.loads(raw)
 
     def start(self, cancel, deadline):
+        if os.name == "nt":
+            import ctypes
+            if not ctypes.windll.kernel32.IsProcessorFeaturePresent(40):  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+                raise RuntimeError("Trazalio requiere una CPU con AVX2.")
         if not self.exe.is_file() or not self.model.is_file() or self.model.suffix.lower() != ".gguf":
             raise ValueError("Motor llama.cpp o modelo GGUF no disponible.")
         digest = hashlib.sha256()

@@ -375,3 +375,27 @@ def test_action_argument_grammar_is_paired():
     for action, args in [("help", {"name": "Curso"}), ("add_field", {}), ("add_text", {"name": "Curso"})]:
         with pytest.raises(ValueError, match="Parámetros"):
             parse_plan(plan(action, args))
+
+
+def test_qwen_chat_worker_uses_persistent_adapter(editor, monkeypatch):
+    import time
+    from PySide6.QtWidgets import QApplication
+    studio, assistant = editor
+    monkeypatch.setattr(type(assistant), "ready", property(lambda self: True))
+    calls = []
+    expected = {"action": "set_font_size", "args": {"size": 18}, "message": ""}
+    def infer(request, cancel):
+        calls.append(request)
+        return expected, expected, "model"
+    monkeypatch.setattr(assistant._qwen, "infer", infer)
+    studio.addVariableText()
+    assistant.submit("Cambia el tamaño de fuente a 18")
+    until = time.monotonic() + 3
+    while assistant.busy and time.monotonic() < until:
+        QApplication.processEvents()
+        time.sleep(.01)
+    assert calls == ["Cambia el tamaño de fuente a 18"]
+    assert assistant.canApply
+    assistant.apply()
+    assert studio.project.fields[0].style.font_size == 18
+    assert assistant.threads <= 2
