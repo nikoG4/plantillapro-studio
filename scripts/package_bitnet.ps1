@@ -1,24 +1,35 @@
+# Historical CI entry point. Since beta.2 this packages the verified Qwen CPU engine, not BitNet.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path .).Path
-$upstream = Join-Path $root 'upstream'
 $engine = New-Item -ItemType Directory -Force dist/PlantillaProStudio/trazalio/engine
 $models = New-Item -ItemType Directory -Force dist/PlantillaProStudio/trazalio/models
-Push-Location $upstream
-try {
-  python utils/codegen_tl2.py --model bitnet_b1_58-3B --BM 160,320,320 --BK 96,96,96 --bm 32,32,32
-  if ($LASTEXITCODE -ne 0) { throw 'Kernel generation failed' }
-  cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DBUILD_SHARED_LIBS=OFF -DBITNET_X86_TL2=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF -DGGML_AVX_VNNI=OFF -DGGML_OPENMP=OFF -DGGML_CUDA=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TESTS=OFF
-  if ($LASTEXITCODE -ne 0) { throw 'BitNet configuration failed' }
-  cmake --build build --config Release --target llama-completion --parallel 2
-  if ($LASTEXITCODE -ne 0) { throw 'BitNet compilation failed' }
-} finally { Pop-Location }
-$bin = Join-Path $upstream 'build/bin/Release'
-Copy-Item "$bin/llama-completion.exe" $engine
-Get-ChildItem $bin -Filter *.dll | Copy-Item -Destination $engine
-Copy-Item "$upstream/LICENSE" "$engine/LICENSE-BitNet.txt"
-Copy-Item "$upstream/3rdparty/llama.cpp/LICENSE" "$engine/LICENSE-llama.cpp.txt"
-git -C $upstream rev-parse HEAD | Set-Content "$engine/UPSTREAM-COMMIT.txt"
-git -C $upstream submodule status --recursive | Add-Content "$engine/UPSTREAM-COMMIT.txt"
+$staging = Join-Path $env:RUNNER_TEMP 'trazalio-qwen-b10952'
+if (Test-Path $staging) { throw 'Unexpected existing Qwen staging directory' }
+New-Item -ItemType Directory $staging | Out-Null
+
+function Get-VerifiedFile([string]$url, [string]$destination, [string]$sha) {
+    curl.exe --fail --location --retry 2 --output $destination $url
+    if ($LASTEXITCODE -ne 0) { throw "Download failed: $url" }
+    if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLower() -ne $sha) {
+        throw "SHA-256 mismatch: $destination"
+    }
+}
+
+$zipName = 'llama-b10952-bin-win-cpu-x64.zip'
+$zip = Join-Path $staging $zipName
+Get-VerifiedFile "https://github.com/ggml-org/llama.cpp/releases/download/b10952/$zipName" $zip '9500c38f614a2971fd7142b0a7ca270a29e0f703e5a5904c2ae9e9f9b739060f'
+$expanded = Join-Path $staging 'engine'
+Expand-Archive $zip -DestinationPath $expanded
+$servers = @(Get-ChildItem $expanded -Recurse -File -Filter llama-server.exe)
+if ($servers.Count -ne 1) { throw 'Expected one verified llama-server executable' }
+$server = $servers[0]
+Copy-Item $server.FullName $engine
+Get-ChildItem $server.Directory.FullName -File -Filter *.dll | Copy-Item -Destination $engine
+Get-ChildItem $server.Directory.FullName -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|COPYING)' } | Copy-Item -Destination $engine
+curl.exe --fail --location --retry 2 --output "$($engine.FullName)/LICENSE-llama.cpp.txt" https://raw.githubusercontent.com/ggml-org/llama.cpp/b10952/LICENSE
+if ($LASTEXITCODE -ne 0) { throw 'llama.cpp license download failed' }
+if (-not (Select-String -Path "$($engine.FullName)/LICENSE-llama.cpp.txt" -SimpleMatch 'MIT License')) { throw 'llama.cpp license mismatch' }
+"llama.cpp b10952; CPU x64 archive SHA-256: 9500c38f614a2971fd7142b0a7ca270a29e0f703e5a5904c2ae9e9f9b739060f" | Set-Content "$($engine.FullName)/UPSTREAM-COMMIT.txt"
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $vs = & $vswhere -latest -products * -property installationPath
 if (-not $vs) { throw 'Visual Studio installation not found' }
@@ -32,13 +43,16 @@ $dlls = @(Get-ChildItem $crt.FullName -File -Filter *.dll)
 if (-not $dlls.Count) { throw 'Visual C++ CRT files missing' }
 $dlls | Copy-Item -Destination $engine -Force
 Write-Host "Bundled CRT: $($crt.FullName)"
-$model = Join-Path $models.FullName 'ggml-model-i2_s.gguf'
-curl.exe --fail --location --retry 3 --output $model https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf/resolve/main/ggml-model-i2_s.gguf
-if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
-if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '4221b252fdd5fd25e15847adfeb5ee88886506ba50b8a34548374492884c2162') { throw 'Unexpected model digest' }
-# Preserve upstream MIT notice for redistribution of the model.
-curl.exe --fail --location --retry 3 --output "$($models.FullName)/MODEL-CARD.md" https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf/raw/main/README.md
+
+$modelName = 'qwen2.5-0.5b-instruct-q4_k_m.gguf'
+$model = Join-Path $models.FullName $modelName
+$upstreamModel = 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF'
+Get-VerifiedFile "$upstreamModel/resolve/main/$modelName" $model '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
+curl.exe --fail --location --retry 2 --output "$($models.FullName)/LICENSE-Apache-2.0.txt" "$upstreamModel/raw/main/LICENSE"
+if ($LASTEXITCODE -ne 0) { throw 'Model license download failed' }
+if (-not (Select-String -Path "$($models.FullName)/LICENSE-Apache-2.0.txt" -SimpleMatch 'Apache License')) { throw 'Qwen license mismatch' }
+curl.exe --fail --location --retry 2 --output "$($models.FullName)/MODEL-CARD.md" "$upstreamModel/raw/main/README.md"
 if ($LASTEXITCODE -ne 0) { throw 'Model card download failed' }
-Copy-Item "$upstream/LICENSE" "$($models.FullName)/LICENSE-MIT.txt"
-& "$engine/llama-completion.exe" --help *> artifacts/bitnet-help.txt
-if ($LASTEXITCODE -ne 0) { throw 'Packaged BitNet failed to launch' }
+# Keep the existing diagnostic artifact filename until the workflow label is migrated.
+& "$($engine.FullName)/llama-server.exe" --help *> artifacts/bitnet-help.txt
+if ($LASTEXITCODE -ne 0) { throw 'Packaged llama-server failed to launch' }
