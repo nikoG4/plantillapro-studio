@@ -60,4 +60,18 @@ def guard_candidate(request: str, raw: dict) -> tuple[dict, str]:
         return _plan("help", {}, "Indicá el tamaño exacto de fuente."), "blocked_unverified"
     if action == "set_color" and args["color"].casefold() not in request.casefold():
         return _plan("help", {}, "Indicá el color exacto en formato #RRGGBB."), "blocked_unverified"
+    # Constrained JSON alone does not establish user intent.
+    q = normalize(request)
+    evidence = {
+        "preview": r"\b(?:vista\s+previa|previsualiz\w*)\b",
+        "production": r"\bproduccion\b",
+        "center_field": r"\bcentr\w*\b.*\b(?:campo|texto)\b|\b(?:campo|texto)\b.*\bcentr\w*\b",
+        "add_text": r"\btexto\b",
+        "set_font_size": r"\b(?:fuente|letra|tamano)\b",
+        "set_color": r"\bcolor\b",
+    }
+    if action in evidence and not re.search(evidence[action], q):
+        return _plan("help", {}, "No pude identificar una acción compatible. " + HELP["capabilities"][0]), "blocked_unverified"
+    if action not in READ_ONLY and re.search(r"\b(?:imagen(?:es)?|foto(?:s)?|lienzo)\b", q) and re.search(r"\b(?:ajust\w*|adapt\w*|redimension\w*|recort\w*|rot\w*|gir\w*|estir\w*|rellen\w*)\b", q):
+        return _plan("help", {}, HELP["fit_image"][0]), "blocked_unverified"
     return raw, "model"

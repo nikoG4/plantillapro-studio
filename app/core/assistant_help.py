@@ -14,6 +14,8 @@ HELP = {
     "pdf": ("En Producción revisá los datos y las columnas vinculadas. Pulsá Generar PDF y elegí dónde guardar el resultado.", "pdf"),
     "save": ("Usá el icono Guardar proyecto de la barra superior. Así conservás el diseño y podés volver a abrirlo más adelante.", "save"),
     "background": ("En Diseño usá Imagen de fondo en la barra izquierda, o Cambiar imagen de fondo en las propiedades del lienzo sin selección.", "background"),
+    "capabilities": ("Puedo crear y renombrar campos, agregar texto fijo, cambiar tamaño y color de fuente, aplicar o quitar negrita y cursiva, centrar campos, ajustar imágenes al lienzo, insertar formas, duplicar elementos seleccionados, traerlos al frente o enviarlos al fondo, bloquearlos, desbloquearlos, girarlos y cambiar su opacidad. En Producción puedo agregar filas y activar la numeración del campo variable seleccionado. También puedo mostrar una vista previa y guiarte para importar Excel/CSV, guardar y generar PDF. Las acciones requieren confirmación. No borro archivos ni ejecuto programas externos.", ""),
+    "fit_image": ("Seleccioná una imagen insertada en Diseño. Pedime «Ajustar la imagen al tamaño del lienzo» para conservar proporciones, «Rellenar el lienzo con la imagen» para recortar si hace falta, o «Estirar la imagen al lienzo» para ocuparlo deformando si es necesario. La imagen de fondo ya ocupa el lienzo.", ""),
     "overview": ("PlantillaPro tiene Diseño para armar la plantilla y Producción para completar campos variables con filas, archivos o numeración. Luego podés generar PDF o exportar imágenes.", ""),
 }
 
@@ -31,6 +33,10 @@ def help_topic(request: str) -> str | None:
     q = normalize(request)
     if not is_question(request):
         return None
+    if re.search(r"\b(?:que\s+(?:mas\s+)?(?:puedes|podes|puedo|sabes)\s+hacer|que\s+(?:funciones|acciones)\s+(?:tienes|tenes|soportas))\b", q):
+        return "capabilities"
+    if "imagen" in q and any(word in q for word in ("ajust", "adapt", "redimension", "estir", "rellen")) and any(word in q for word in ("lienzo", "documento", "pagina")):
+        return "fit_image"
     if ("nombre" in q or "renombr" in q or "llamar" in q) and ("campo" in q or "texto" in q):
         return "rename"
     if "campo" in q and any(x in q for x in ("agreg", "crea", "anad", "insert", "nuevo", "variable")):

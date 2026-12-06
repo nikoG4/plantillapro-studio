@@ -17,6 +17,7 @@ from app.core.document_renderer import render_document
 from app.core.local_assistant import MUTATIONS, parse_plan
 from app.core.assistant_qwen import QwenAssistant
 from app.core.assistant_help import HELP, help_topic, exact_plan, is_question
+from app.core import assistant_editor_actions as editor_actions
 import json
 from app.core.models import TextField
 from app.core.production import build_production_rows, production_errors
@@ -218,6 +219,16 @@ class LocalAssistant(QObject):
         if direct:
             self._complete(parse_plan(json.dumps(direct)), "", 0)
             return
+        local = editor_actions.editor_plan(request)
+        if local:
+            try:
+                editor_actions.validate(self.studio, local)
+                self._complete(local, "", 0)
+            except ValueError as exc:
+                self._message = str(exc)
+                self._append("assistant", self._message)
+                self.changed.emit()
+            return
         if not self.ready:
             self._message = "El motor local no está disponible. Reinstalá la beta completa; la ayuda integrada sigue funcionando."
             self._append("assistant", self._message)
@@ -306,6 +317,21 @@ class LocalAssistant(QObject):
             "set_color": "Cambiar color", "center_field": "Centrar campo en la página",
             "preview": "Mostrar vista previa", "production": "Abrir Producción",
         }
+        if action in editor_actions.LABELS:
+            label = editor_actions.LABELS[action]
+            if action == "fit_image":
+                return label + " (" + {"contain": "conservar proporciones", "cover": "rellenar recortando", "stretch": "estirar"}[args["mode"]] + ")"
+            if action in ("bold", "italic"):
+                return ("Aplicar" if args["enabled"] else "Quitar") + (" negrita" if action == "bold" else " cursiva")
+            if action == "rotate_item":
+                return label + f": {args['degrees']}°"
+            if action == "opacity_item":
+                return label + f": {args['percent']}%"
+            if action == "add_rows":
+                return label + f": {args['count']}"
+            if action == "add_shape":
+                return label + ": " + next(name for name, kind in editor_actions.SHAPES.items() if kind == args["shape"])
+            return label
         return labels[action] + (": " + ", ".join(str(v) for v in args.values()) if args else "")
 
     @Slot()
@@ -327,6 +353,9 @@ class LocalAssistant(QObject):
         studio = self.studio
         if studio.mode == "welcome":
             raise ValueError("Abrí o creá un documento primero.")
+        if action in editor_actions.LABELS:
+            editor_actions.execute(studio, plan, self._last_request)
+            return
         if action == "preview":
             self._show_preview()
             return

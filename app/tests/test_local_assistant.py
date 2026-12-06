@@ -399,3 +399,105 @@ def test_qwen_chat_worker_uses_persistent_adapter(editor, monkeypatch):
     assistant.apply()
     assert studio.project.fields[0].style.font_size == 18
     assert assistant.threads <= 2
+
+
+def test_editor_capability_question_does_not_load_model(editor, monkeypatch):
+    studio, assistant = editor
+    monkeypatch.setattr(assistant._qwen, "infer", lambda *args: pytest.fail("Unexpected inference"))
+    assistant.submit("Que mas puedes hacer?")
+    assert "ajustar imágenes" in assistant.message
+    assert not assistant.canApply
+    assert not studio.project.elements
+
+
+def test_fit_selected_image_requires_confirmation(editor):
+    from app.core.models import ImageElement
+    studio, assistant = editor
+    image = ImageElement(id="image-fit", x=10, y=20, width=100, height=50)
+    studio.project.elements.append(image)
+    studio.selectItem(image.id)
+    assistant.submit("ajustar la imagen al tamaño del lienzo")
+    assert assistant.canApply
+    assert image.width == 100
+    assistant.apply()
+    assert (image.x, image.y, image.width, image.height, image.fit_mode) == (
+        0, 0, studio.documentWidth, studio.documentHeight, "contain")
+    assert assistant._preview is None
+
+
+def test_fit_image_without_selection_does_not_propose_preview(editor):
+    studio, assistant = editor
+    assistant.submit("ajustar la imagen al tamaño del lienzo")
+    assert not assistant.canApply
+    assert "Seleccioná una imagen" in assistant.message
+    assert assistant._preview is None
+
+
+def test_fit_locked_image_does_not_mutate(editor):
+    from app.core.models import ImageElement
+    studio, assistant = editor
+    image = ImageElement(id="locked-image", width=123, locked=True)
+    studio.project.elements.append(image)
+    studio.selectItem(image.id)
+    assistant.submit("ajustar la imagen al tamaño del lienzo")
+    assert not assistant.canApply
+    assert image.width == 123
+
+
+def test_editor_commands_change_real_model_only_after_apply(editor):
+    studio, assistant = editor
+    assistant.submit("Agregá un círculo")
+    assert assistant.canApply and not studio.project.elements
+    assistant.apply()
+    shape = studio.project.elements[0]
+    assert shape.shape_type == "circle"
+    assistant.submit("Ajusta la opacidad al 40%")
+    assert shape.opacity == 1
+    assistant.apply()
+    assert shape.opacity == .4
+    assistant.submit("Gira el elemento a 90 grados")
+    assistant.apply()
+    assert shape.rotation == 90
+    assistant.submit("Bloquea el elemento")
+    assistant.apply()
+    assert shape.locked
+    assistant.submit("Duplica el elemento")
+    assert not assistant.canApply
+    assistant.submit("Desbloquea el elemento")
+    assistant.apply()
+    assert not shape.locked
+    assistant.submit("Duplica el elemento")
+    assistant.apply()
+    assert len(studio.project.elements) == 2
+
+
+def test_text_and_production_explicit_commands(editor):
+    studio, assistant = editor
+    studio.addVariableText()
+    field = studio.project.fields[0]
+    assistant.submit("Poné negrita")
+    assistant.apply()
+    assert field.style.bold
+    assistant.submit("Aplica cursiva")
+    assistant.apply()
+    assert field.style.italic
+    assistant.submit("Activa numeración automática")
+    assistant.apply()
+    assert field.production_source == "numbering"
+    studio.setMode("production")
+    assistant.submit("Agrega 5 filas vacías")
+    assert studio.dataRowCount == 0
+    assistant.apply()
+    assert studio.dataRowCount == 5
+
+
+def test_local_command_invalidated_on_selection_change(editor):
+    studio, assistant = editor
+    studio.addStaticText()
+    original = studio.project.fields[0]
+    assistant.submit("Poné negrita")
+    assert assistant.canApply
+    studio.addStaticText()
+    assert not assistant.canApply
+    assistant.apply()
+    assert not original.style.bold
