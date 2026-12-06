@@ -501,3 +501,69 @@ def test_local_command_invalidated_on_selection_change(editor):
     assert not assistant.canApply
     assistant.apply()
     assert not original.style.bold
+
+
+def test_certificate_names_two_turns_no_model_and_real_production(editor, monkeypatch):
+    from app.core.production import build_production_rows
+    studio, assistant = editor
+    monkeypatch.setattr(assistant._qwen, "infer", lambda *args: pytest.fail("Names must not reach the model"))
+    assistant.submit("quiero agregar esta lista de nombres en ese certificado")
+    assert not assistant.canApply and not studio.project.fields and not studio.project.data
+    assert "Pegá la lista" in assistant.message
+    assistant.submit("Ana María López\nJosé González\nMaría Peña")
+    assert assistant.canApply and not studio.project.fields and not studio.project.data
+    assistant.apply()
+    field = studio.project.fields[0]
+    assert field.name == "Nombre" and field.variable_key() == "nombre"
+    assert field.source_column == "nombre"
+    assert studio.selectedId == field.id and studio.mode == "design"
+    assert len(studio.project.data) == 3
+    assert [r["nombre"] for r in build_production_rows(studio.project.fields, studio.project.data)] == [
+        "Ana María López", "José González", "María Peña"]
+    assert "posición provisional" in assistant.message
+
+
+def test_certificate_names_preserves_existing_field_and_rows(editor):
+    studio, assistant = editor
+    assistant.submit("crea un campo llamado Nombre")
+    assistant.apply()
+    field = studio.project.fields[0]
+    field.x = 41
+    studio.project.data.append({"nombre": "Persona anterior"})
+    assistant.submit("Quiero poner estos nombres en el certificado:\nAna Pérez\nJuan López")
+    assert assistant.canApply and len(studio.project.data) == 1
+    assistant.apply()
+    assert len(studio.project.fields) == 1 and field.x == 41
+    assert [r["nombre"] for r in studio.project.data] == ["Persona anterior", "Ana Pérez", "Juan López"]
+
+
+def test_certificate_names_refuses_mixing_existing_records(editor):
+    studio, assistant = editor
+    studio.project.data.append({"nombre": "Anterior", "cedula": "123"})
+    assistant.submit("Quiero poner estos nombres en el certificado:\nAna Pérez\nJuan López")
+    assert not assistant.canApply and not studio.project.fields
+    assert studio.project.data == [{"nombre": "Anterior", "cedula": "123"}]
+    assert "otros datos" in assistant.message
+
+
+def test_certificate_pending_and_proposal_invalidate_on_document_change(editor):
+    studio, assistant = editor
+    assistant.submit("quiero agregar esta lista de nombres en ese certificado")
+    assert assistant._names_pending is not None
+    studio.newA4()
+    assert assistant._names_pending is None
+    assistant.submit("Quiero poner estos nombres en el certificado:\nAna Pérez\nJuan López")
+    assert assistant.canApply
+    studio.newA4()
+    assistant.apply()
+    assert not studio.project.fields and not studio.project.data
+
+
+def test_certificate_names_cancel_and_reset(editor):
+    studio, assistant = editor
+    assistant.submit("quiero agregar esta lista de nombres en ese certificado")
+    assistant.submit("cancelar")
+    assert assistant._names_pending is None and not assistant.canApply
+    assistant.submit("quiero agregar esta lista de nombres en ese certificado")
+    assistant.resetChat()
+    assert assistant._names_pending is None and not studio.project.data

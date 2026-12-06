@@ -18,6 +18,7 @@ from app.core.local_assistant import MUTATIONS, parse_plan
 from app.core.assistant_qwen import QwenAssistant
 from app.core.assistant_help import HELP, help_topic, exact_plan, is_question
 from app.core import assistant_editor_actions as editor_actions
+from app.core import assistant_certificate as certificate
 import json
 from app.core.models import TextField
 from app.core.production import build_production_rows, production_errors
@@ -62,6 +63,7 @@ class LocalAssistant(QObject):
         self._plan = None
         self._revision = 0
         self._request_revision = 0
+        self._names_pending = None
         self._cancel = threading.Event()
         self._worker = None
         self._preview = None
@@ -76,6 +78,11 @@ class LocalAssistant(QObject):
 
     def _invalidate(self):
         self._revision += 1
+        if self._names_pending is not None:
+            self._names_pending = None
+            self._message = "El certificado cambió. Volvé a pedir la carga de nombres."
+            self._append("assistant", self._message)
+            self.changed.emit()
         if self._plan is not None:
             self._plan = None
             self._message = "El editor cambió. Volvé a pedir la acción."
@@ -118,6 +125,7 @@ class LocalAssistant(QObject):
         if self._busy:
             return
         self._plan = None
+        self._names_pending = None
         self._guide = ""
         self._messages = [{"role": "assistant", "text": "¿En qué te puedo ayudar?"}]
         self.changed.emit()
@@ -198,6 +206,10 @@ class LocalAssistant(QObject):
         if self._busy:
             return
         request = request.strip()
+        payload = certificate.split_request(request)
+        if self._names_pending is not None or payload is not None:
+            self._submit_names(request, payload)
+            return
         if not request or len(request) > 600:
             self._message = "Escribí una solicitud de hasta 600 caracteres."
             self.changed.emit()
@@ -266,6 +278,37 @@ class LocalAssistant(QObject):
             self._append("assistant", self._message)
             self.changed.emit()
 
+    def _submit_names(self, request, payload):
+        self._plan = None
+        self._guide = ""
+        self._question = False
+        self._request_revision = self._revision
+        self._cancel = threading.Event()
+        # Never pass literal names to the model or retain them in the chat log.
+        self._append("user", "Lista de nombres para el certificado" if payload or self._names_pending is not None else request[:600])
+        if request.casefold().strip() in ("cancelar", "cancela", "no", "olvidalo", "olvídalo"):
+            self._names_pending = None
+            self._message = "Carga de nombres cancelada."
+        elif self.studio.mode == "welcome":
+            self._names_pending = None
+            self._message = "Abrí primero el certificado que querés personalizar."
+        elif payload == "":
+            self._names_pending = self._revision
+            self._message = certificate.ASK_NAMES
+        else:
+            try:
+                names = certificate.parse_names(request if payload is None else payload)
+                plan = certificate.prepare(self.studio, names)
+            except ValueError as exc:
+                self._names_pending = self._revision
+                self._message = str(exc) + " Podés cancelar escribiendo «cancelar»."
+            else:
+                self._names_pending = None
+                self._complete(plan, "", 0)
+                return
+        self._append("assistant", self._message)
+        self.changed.emit()
+
     @Slot()
     def cancel(self):
         if self._busy:
@@ -273,6 +316,7 @@ class LocalAssistant(QObject):
             self._message = "Cancelando…"
         else:
             self._plan = None
+            self._names_pending = None
             self._message = "Solicitud descartada."
             self._append("assistant", self._message)
         self.changed.emit()
@@ -317,6 +361,8 @@ class LocalAssistant(QObject):
             "set_color": "Cambiar color", "center_field": "Centrar campo en la página",
             "preview": "Mostrar vista previa", "production": "Abrir Producción",
         }
+        if action == "certificate_names":
+            return certificate.describe(plan)
         if action in editor_actions.LABELS:
             label = editor_actions.LABELS[action]
             if action == "fit_image":
@@ -342,7 +388,10 @@ class LocalAssistant(QObject):
         self._plan = None
         try:
             self._execute(plan)
-            self._message = "Acción realizada: " + self._describe(plan)
+            if plan["action"] == "certificate_names":
+                self._message = "Lista cargada en Producción. " + ("El campo Nombre está seleccionado en una posición provisional; arrastralo al lugar correcto del certificado." if not plan["args"]["field_id"] else "Conservé la ubicación del campo Nombre existente.") + " Revisá los datos en Producción antes de generar los certificados."
+            else:
+                self._message = "Acción realizada: " + self._describe(plan)
         except Exception as exc:
             self._message = "No se pudo aplicar: " + str(exc)
         self._append("assistant", self._message)
@@ -353,6 +402,10 @@ class LocalAssistant(QObject):
         studio = self.studio
         if studio.mode == "welcome":
             raise ValueError("Abrí o creá un documento primero.")
+        if action == "certificate_names":
+            certificate.execute(studio, plan)
+            self._guide = "canvas"
+            return
         if action in editor_actions.LABELS:
             editor_actions.execute(studio, plan, self._last_request)
             return
