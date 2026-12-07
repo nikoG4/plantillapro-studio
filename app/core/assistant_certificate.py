@@ -5,7 +5,7 @@ import re
 import unicodedata
 import uuid
 
-from app.core.assistant_help import is_question, normalize
+from app.core.assistant_help import is_question, named_command, normalize
 from app.core.models import TextField
 from app.core.production import source_columns
 
@@ -17,14 +17,14 @@ ASK_NAMES = ("Pegá la lista de nombres, uno por línea o separados por punto y 
              "No voy a cambiar el certificado hasta que confirmes.")
 
 
-def split_request(request):
-    """Return literal list payload (possibly empty) or None for an unrelated request."""
+def parse_request(request):
+    """Identify the requested batch operations; preserve literal data separately."""
     header, sep, payload = request.partition("\n")
     if ":" in header:
         header, _, first = header.partition(":")
         payload = first + ("\n" + payload if sep else "")
     q = normalize(header).strip().rstrip(".!").strip()
-    if is_question(header) or len(q) > 600:
+    if is_question(header) or named_command(header) or len(q) > 600:
         return None
     if re.search(r"\b(?:no|sin|borra\w*|elimin\w*|reemplaz\w*|sobrescrib\w*)\b", q):
         return None
@@ -33,12 +33,34 @@ def split_request(request):
     document = re.search(r"\b(?:certificados?|diplomas?|constancias?|plantillas?)\b", q)
     people = re.search(r"\b(?:nombres?|personas?|alumnos?|estudiantes?|participantes?)\b", q)
     batch = re.search(r"\b(?:lista|listado|estos|estas|todos|todas|cada|nombres|personas|alumnos|estudiantes|participantes)\b", q)
-    if not (intent and document and people and batch):
+    explicit_list = re.search(r"\b(?:lista|listado)\s+(?:de\s+)?(?:nombres|personas|alumnos|estudiantes|participantes)\b", q)
+    if not (intent and people and batch and (document or explicit_list)):
         return None
+    numbering = bool(re.search(r"\bnumeracion(?:\s+(?:automatica|correlativa|secuencial))?\b|\bnumer(?:ar|ados|adas)\b|\bnumeros\s+correlativos\b", q))
+    # Non-default numbering parameters need a separate, explicit setup.
+    if numbering and re.search(r"\d|\b(?:prefijo|sufijo|digitos|incremento|desde|empieza|comienza|inicia)\b", q):
+        return {"payload": payload.strip(), "numbering": True, "unsupported_settings": True}
     # Do not silently ignore a separate instruction in the same header.
-    if re.search(r"\by\s+(?:luego\s+)?(?:agreg\w*|cambi\w*|mov\w*|centr\w*|export\w*|imprim\w*|guard\w*)\b", q):
+    rest = re.sub(r"\by\s+(?:tambien\s+)?(?:agreg\w*\s+|activ\w*\s+|pon\w*\s+)?(?:la\s+)?numeracion(?:\s+(?:automatica|correlativa|secuencial))?\b", "", q)
+    if re.search(r"\by\s+(?:luego\s+)?(?:agreg\w*|cambi\w*|mov\w*|centr\w*|export\w*|imprim\w*|guard\w*|borr\w*|elimin\w*)\b", rest):
         return None
-    return payload.strip()
+    return {"payload": payload.strip(), "numbering": numbering, "unsupported_settings": False}
+
+
+def split_request(request):
+    """Compatibility wrapper for the original names-only parser."""
+    parsed = parse_request(request)
+    return parsed["payload"] if parsed is not None else None
+
+
+def ask_names(numbering=False):
+    if numbering:
+        return ("Pegá la lista de nombres, uno por línea o separados por punto y coma. "
+                "Voy a preparar Nombre y Número, con una fila y un número por persona. "
+                "Si no existe una numeración, empezaré en 1 y avanzaré de uno en uno. "
+                "Si ya existe una numeración compatible, conservaré su configuración. "
+                "No modificaré el documento hasta que confirmes.")
+    return ASK_NAMES
 
 
 def parse_names(payload):
@@ -84,8 +106,32 @@ def _target(studio):
     return field, column
 
 
-def prepare(studio, names):
+def _number_target(studio):
+    variables = [f for f in studio.project.fields if f.is_variable()]
+    matches = [f for f in variables if normalize(f.name) == "numero" or normalize(f.variable_key()) == "numero"]
+    numbered = [f for f in variables if f.production_source == "numbering"]
+    if len(matches) > 1 or len(numbered) > 1:
+        raise ValueError("Hay varias numeraciones o campos Número. Revisá cuál querés utilizar.")
+    field = matches[0] if matches else (numbered[0] if numbered else None)
+    if field and (field.production_source != "numbering" or field.locked):
+        raise ValueError("El campo Número existente no es una numeración editable. Revisalo en Producción; no cambiaré su configuración.")
+    if field and numbered and field is not numbered[0]:
+        raise ValueError("Hay otra numeración en el documento. Revisá cuál querés utilizar.")
+    key = field.variable_key() if field else "numero"
+    if any(f is not field and (normalize(f.variable_key()) == normalize(key) or
+           (f.production_source == "column" and normalize(f.source_column or f.variable_key()) == normalize(key)))
+           for f in variables):
+        raise ValueError("Otra variable utiliza la columna de numeración. Revisá las vinculaciones.")
+    if any(str(row.get(key, "")).strip() for row in studio.project.data):
+        raise ValueError("Ya existen números cargados en los datos. No los reemplazaré por una numeración automática.")
+    if field and (field.number_step == 0 or field.number_count <= 0):
+        raise ValueError("La numeración existente necesita un incremento distinto de cero y una cantidad válida.")
+    return field
+
+
+def prepare(studio, names, numbering=False):
     field, column = _target(studio)
+    number = _number_target(studio) if numbering else None
     # Revalidate literal values even for callers outside the chat.
     checked = parse_names("\n".join(names) if len(names) > 1 else "Nombre: " + names[0]) if names else []
     if checked != names or not checked:
@@ -94,6 +140,12 @@ def prepare(studio, names):
     return {"action": "certificate_names", "args": {
         "names": list(names), "field_id": field.id if field else "",
         "column": column, "existing_rows": len(existing),
+        "numbering": bool(numbering), "number_id": number.id if number else "",
+        "number_start": number.number_start if number else 1,
+        "number_step": number.number_step if number else 1,
+        "number_digits": number.number_digits if number else 0,
+        "number_prefix": number.number_prefix if number else "",
+        "number_suffix": number.number_suffix if number else "",
     }, "message": ""}
 
 
@@ -101,15 +153,24 @@ def describe(plan):
     args = plan["args"]
     count = len(args["names"])
     field = "reutilizar el campo Nombre" if args["field_id"] else "crear el campo Nombre en el centro provisional del lienzo"
-    return f"{field}; agregar {count} filas a Producción, conservando las {args['existing_rows']} existentes"
+    description = f"{field}; agregar {count} filas a Producción, conservando las {args['existing_rows']} existentes"
+    if args["numbering"]:
+        first = str(args["number_start"] + args["existing_rows"] * args["number_step"]).zfill(args["number_digits"])
+        last = str(args["number_start"] + (args["existing_rows"] + count - 1) * args["number_step"]).zfill(args["number_digits"])
+        first = args["number_prefix"] + first + args["number_suffix"]
+        last = args["number_prefix"] + last + args["number_suffix"]
+        description += ("; reutilizar la numeración existente" if args["number_id"] else "; crear Número con numeración automática")
+        description += f" ({first} a {last} para las nuevas filas)"
+    return description
 
 
 def execute(studio, plan):
     args = plan["args"]
-    if prepare(studio, args["names"]) != plan:
+    if prepare(studio, args["names"], args["numbering"]) != plan:
         raise ValueError("El certificado o los datos cambiaron. Volvé a preparar la lista.")
     project = studio.project
     field, column = _target(studio)
+    number = _number_target(studio) if args["numbering"] else None
     columns = list(dict.fromkeys(source_columns(project.data) + studio._mapped_columns() + [column]))
     new_rows = [{**{key: "" for key in columns}, column: name} for name in args["names"]]
     created = field is None
@@ -120,7 +181,25 @@ def execute(studio, plan):
                           x=(w-width)//2, y=(h-height)//2, width=width, height=height,
                           z_index=studio._next_z(), text_mode="variable",
                           variable_name="nombre", source_column=column)
+    new_number = None
+    if args["numbering"] and number is None:
+        w, h = studio.documentWidth, studio.documentHeight
+        width = max(1, min(w, round(w * .30)))
+        height = max(1, min(h, 120))
+        # Provisional position below Name when possible; no visual inference.
+        y = field.y + field.height + 12
+        if y + height > h:
+            y = max(0, field.y - height - 12)
+        new_number = TextField(id=str(uuid.uuid4()), name="Número", template="{{numero}}",
+                               x=(w-width)//2, y=y, width=width, height=height,
+                               z_index=studio._next_z() + int(created), text_mode="variable",
+                               variable_name="numero", production_source="numbering",
+                               number_start=1, number_step=1,
+                               number_count=len(project.data) + len(new_rows))
+    if created:
         project.fields.append(field)
+    if new_number is not None:
+        project.fields.append(new_number)
     # Prepare everything before emitting signals. Existing rows and field geometry
     # stay unchanged; no filesystem operation or export is performed.
     project.data.extend(new_rows)

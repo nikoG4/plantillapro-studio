@@ -567,3 +567,68 @@ def test_certificate_names_cancel_and_reset(editor):
     assistant.submit("quiero agregar esta lista de nombres en ese certificado")
     assistant.resetChat()
     assert assistant._names_pending is None and not studio.project.data
+
+
+def test_names_and_numbers_reported_chat_phrase(editor, monkeypatch):
+    from app.core.production import build_production_rows
+    studio, assistant = editor
+    monkeypatch.setattr(assistant._qwen, "infer", lambda *args: pytest.fail("Batch must not reach model"))
+    assistant.submit("quiero poner una lista de nombres y numeracion automatica")
+    assert "Número" in assistant.message and not assistant.canApply
+    assistant.submit("Ana Pérez\nJuan López\nMaría González")
+    assert assistant.canApply and not studio.project.fields and not studio.project.data
+    assistant.apply()
+    name, number = studio.project.fields
+    assert name.name == "Nombre" and number.name == "Número"
+    assert number.production_source == "numbering"
+    assert number.number_count == 3 and number.number_start == 1 and number.number_step == 1
+    assert name.y + name.height <= number.y or number.y + number.height <= name.y
+    rows = build_production_rows(studio.project.fields, studio.project.data)
+    assert [(r["nombre"], r["numero"]) for r in rows] == [
+        ("Ana Pérez", "1"), ("Juan López", "2"), ("María González", "3")]
+    assert studio.selectedId == name.id
+
+
+def test_names_numbering_preserves_existing_settings(editor):
+    from app.core.production import build_production_rows
+    studio, assistant = editor
+    assistant.submit("crea un campo llamado Número")
+    assistant.apply()
+    number = studio.project.fields[0]
+    number.production_source = "numbering"
+    number.number_start = 100
+    number.number_step = 2
+    number.number_prefix = "A-"
+    number.x = 24
+    assistant.submit("Quiero poner una lista de nombres y numeración automática:\nAna Pérez\nJuan López")
+    assert assistant.canApply
+    assistant.apply()
+    assert len(studio.project.fields) == 2 and number.x == 24
+    rows = build_production_rows(studio.project.fields, studio.project.data)
+    assert [r[number.variable_key()] for r in rows] == ["A-100", "A-102"]
+    assert number.number_start == 100 and number.number_step == 2
+
+
+def test_names_numbering_does_not_replace_existing_column(editor):
+    studio, assistant = editor
+    assistant.submit("crea un campo llamado numero")
+    assistant.apply()
+    assistant.submit("Quiero poner una lista de nombres y numeración automática:\nAna Pérez\nJuan López")
+    assert not assistant.canApply
+    assert len(studio.project.fields) == 1 and not studio.project.data
+    assert studio.project.fields[0].production_source == "column"
+
+
+def test_combined_batch_cancels_after_document_change(editor):
+    studio, assistant = editor
+    assistant.submit("quiero poner una lista de nombres y numeracion automatica")
+    studio.newA4()
+    assert assistant._names_pending is None
+    assert not studio.project.fields and not studio.project.data
+
+
+def test_combined_batch_unsupported_settings_no_change(editor):
+    studio, assistant = editor
+    assistant.submit("Quiero poner una lista de nombres y numeración automática desde 100")
+    assert not assistant.canApply and assistant._names_pending is None
+    assert not studio.project.fields and not studio.project.data

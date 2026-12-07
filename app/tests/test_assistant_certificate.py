@@ -36,3 +36,35 @@ def test_extract_literal_names():
 def test_reject_ambiguous_invalid_or_excessive_names(payload):
     with pytest.raises(ValueError):
         parse_names(payload)
+
+
+@pytest.mark.parametrize("phrase", [
+    "quiero poner una lista de nombres y numeracion automatica",
+    "Cargar una lista de nombres y activar la numeración automática",
+    "Quiero agregar un listado de alumnos y numeración correlativa",
+    "Quiero preparar diplomas para estos participantes y numeración automática",
+])
+def test_names_and_numbering_intent(phrase):
+    from app.core.assistant_certificate import parse_request
+    assert parse_request(phrase) == {"payload": "", "numbering": True, "unsupported_settings": False}
+
+
+def test_plain_names_without_document_keyword():
+    from app.core.assistant_certificate import parse_request
+    assert parse_request("Quiero poner una lista de nombres")["numbering"] is False
+
+
+@pytest.mark.parametrize("phrase", [
+    "Crea un campo llamado Lista de nombres",
+    "No quiero poner una lista de nombres y numeración automática",
+    "¿Cómo pongo una lista de nombres y numeración automática?",
+    "Quiero poner una lista de nombres y borrar los campos",
+])
+def test_no_batch_mutation_for_other_intents(phrase):
+    from app.core.assistant_certificate import parse_request
+    assert parse_request(phrase) is None
+
+
+def test_nondefault_numbering_is_not_silently_ignored():
+    from app.core.assistant_certificate import parse_request
+    assert parse_request("Quiero poner una lista de nombres y numeración automática desde 100")["unsupported_settings"]

@@ -206,9 +206,9 @@ class LocalAssistant(QObject):
         if self._busy:
             return
         request = request.strip()
-        payload = certificate.split_request(request)
-        if self._names_pending is not None or payload is not None:
-            self._submit_names(request, payload)
+        batch = certificate.parse_request(request)
+        if self._names_pending is not None or batch is not None:
+            self._submit_names(request, batch)
             return
         if not request or len(request) > 600:
             self._message = "Escribí una solicitud de hasta 600 caracteres."
@@ -278,7 +278,9 @@ class LocalAssistant(QObject):
             self._append("assistant", self._message)
             self.changed.emit()
 
-    def _submit_names(self, request, payload):
+    def _submit_names(self, request, batch):
+        payload = batch["payload"] if batch is not None else None
+        numbering = batch["numbering"] if batch is not None else bool(self._names_pending and self._names_pending["numbering"])
         self._plan = None
         self._guide = ""
         self._question = False
@@ -292,15 +294,18 @@ class LocalAssistant(QObject):
         elif self.studio.mode == "welcome":
             self._names_pending = None
             self._message = "Abrí primero el certificado que querés personalizar."
+        elif batch is not None and batch["unsupported_settings"]:
+            self._names_pending = None
+            self._message = "Primero prepará la lista con numeración automática; después podrás ajustar inicio, incremento, dígitos, prefijo y sufijo en Producción. No modifiqué el documento."
         elif payload == "":
-            self._names_pending = self._revision
-            self._message = certificate.ASK_NAMES
+            self._names_pending = {"revision": self._revision, "numbering": numbering}
+            self._message = certificate.ask_names(numbering)
         else:
             try:
                 names = certificate.parse_names(request if payload is None else payload)
-                plan = certificate.prepare(self.studio, names)
+                plan = certificate.prepare(self.studio, names, numbering)
             except ValueError as exc:
-                self._names_pending = self._revision
+                self._names_pending = {"revision": self._revision, "numbering": numbering}
                 self._message = str(exc) + " Podés cancelar escribiendo «cancelar»."
             else:
                 self._names_pending = None
@@ -389,7 +394,10 @@ class LocalAssistant(QObject):
         try:
             self._execute(plan)
             if plan["action"] == "certificate_names":
-                self._message = "Lista cargada en Producción. " + ("El campo Nombre está seleccionado en una posición provisional; arrastralo al lugar correcto del certificado." if not plan["args"]["field_id"] else "Conservé la ubicación del campo Nombre existente.") + " Revisá los datos en Producción antes de generar los certificados."
+                self._message = "Lista cargada en Producción. " + ("El campo Nombre está seleccionado en una posición provisional; arrastralo al lugar correcto del documento." if not plan["args"]["field_id"] else "Conservé la ubicación del campo Nombre existente.")
+                if plan["args"]["numbering"]:
+                    self._message += (" Conservé la numeración existente." if plan["args"]["number_id"] else " Creé Número con numeración automática; ajustá también su posición provisional.")
+                self._message += " Revisá los datos en Producción antes de generar las copias."
             else:
                 self._message = "Acción realizada: " + self._describe(plan)
         except Exception as exc:
