@@ -629,6 +629,29 @@ def test_combined_batch_cancels_after_document_change(editor):
 
 def test_combined_batch_unsupported_settings_no_change(editor):
     studio, assistant = editor
-    assistant.submit("Quiero poner una lista de nombres y numeración automática desde 100")
+    assistant.submit("Quiero poner una lista de nombres y numeración automática con prefijo A")
     assert not assistant.canApply and assistant._names_pending is None
     assert not studio.project.fields and not studio.project.data
+
+
+def test_explicit_numbering_settings_survive_second_turn(editor):
+    from app.core.production import build_production_rows
+    studio, assistant = editor
+    assistant.submit("Quiero poner una lista de nombres y numeración automática desde 100 de 2 en 2 con 5 dígitos")
+    assert not assistant.canApply and "inicio 100" in assistant.message
+    assistant.submit("Ana Pérez\nJuan López")
+    assert assistant.canApply and "00100" in assistant.message and not studio.project.fields
+    assistant.apply()
+    rows = build_production_rows(studio.project.fields, studio.project.data)
+    assert [r["numero"] for r in rows] == ["00100", "00102"]
+
+
+def test_explicit_numbering_settings_preserve_existing_numbering(editor):
+    studio, assistant = editor
+    assistant.submit("crea un campo llamado Número")
+    assistant.apply()
+    number = studio.project.fields[0]
+    number.production_source = "numbering"
+    number.number_start = 20
+    assistant.submit("Quiero poner una lista de nombres y numeración automática desde 100:\nAna Pérez\nJuan López")
+    assert not assistant.canApply and number.number_start == 20 and not studio.project.data

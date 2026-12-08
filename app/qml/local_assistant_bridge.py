@@ -281,6 +281,7 @@ class LocalAssistant(QObject):
     def _submit_names(self, request, batch):
         payload = batch["payload"] if batch is not None else None
         numbering = batch["numbering"] if batch is not None else bool(self._names_pending and self._names_pending["numbering"])
+        settings = batch.get("settings", {}) if batch is not None else (self._names_pending or {}).get("settings", {})
         self._plan = None
         self._guide = ""
         self._question = False
@@ -298,14 +299,17 @@ class LocalAssistant(QObject):
             self._names_pending = None
             self._message = "Primero prepará la lista con numeración automática; después podrás ajustar inicio, incremento, dígitos, prefijo y sufijo en Producción. No modifiqué el documento."
         elif payload == "":
-            self._names_pending = {"revision": self._revision, "numbering": numbering}
+            self._names_pending = {"revision": self._revision, "numbering": numbering, "settings": settings}
             self._message = certificate.ask_names(numbering)
+            if settings:
+                labels = {"number_start": "inicio", "number_step": "incremento", "number_digits": "dígitos"}
+                self._message += " Configuración solicitada: " + ", ".join(f"{labels[k]} {v}" for k, v in settings.items()) + "."
         else:
             try:
                 names = certificate.parse_names(request if payload is None else payload)
-                plan = certificate.prepare(self.studio, names, numbering)
+                plan = certificate.prepare(self.studio, names, numbering, settings)
             except ValueError as exc:
-                self._names_pending = {"revision": self._revision, "numbering": numbering}
+                self._names_pending = {"revision": self._revision, "numbering": numbering, "settings": settings}
                 self._message = str(exc) + " Podés cancelar escribiendo «cancelar»."
             else:
                 self._names_pending = None

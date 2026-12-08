@@ -67,4 +67,17 @@ def test_no_batch_mutation_for_other_intents(phrase):
 
 def test_nondefault_numbering_is_not_silently_ignored():
     from app.core.assistant_certificate import parse_request
-    assert parse_request("Quiero poner una lista de nombres y numeración automática desde 100")["unsupported_settings"]
+    assert parse_request("Quiero poner una lista de nombres y numeración automática con prefijo A")["unsupported_settings"]
+
+
+def test_explicit_numbering_settings():
+    from app.core.assistant_certificate import parse_request
+    result = parse_request("Quiero poner una lista de nombres y numeración automática desde 100 de 2 en 2 con 5 dígitos")
+    assert not result["unsupported_settings"]
+    assert result["settings"] == {"number_start": 100, "number_step": 2, "number_digits": 5}
+
+
+@pytest.mark.parametrize("suffix", ["desde -1", "incremento 0", "con 99 dígitos", "desde 100 desde 200", "123"])
+def test_invalid_numbering_settings(suffix):
+    from app.core.assistant_certificate import parse_request
+    assert parse_request("Quiero poner una lista de nombres y numeración automática " + suffix)["unsupported_settings"]

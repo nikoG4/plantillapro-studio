@@ -37,14 +37,31 @@ def parse_request(request):
     if not (intent and people and batch and (document or explicit_list)):
         return None
     numbering = bool(re.search(r"\bnumeracion(?:\s+(?:automatica|correlativa|secuencial))?\b|\bnumer(?:ar|ados|adas)\b|\bnumeros\s+correlativos\b", q))
-    # Non-default numbering parameters need a separate, explicit setup.
-    if numbering and re.search(r"\d|\b(?:prefijo|sufijo|digitos|incremento|desde|empieza|comienza|inicia)\b", q):
-        return {"payload": payload.strip(), "numbering": True, "unsupported_settings": True}
+    settings = {}
+    if numbering:
+        # Consume only explicit, bounded parameters. Never guess a stray number.
+        remaining = q
+        for key, pattern, low, high in (
+            ("number_start", r"\b(?:desde|inicio(?:\s+en)?|empieza(?:\s+en)?|comienza(?:\s+en)?|inicia(?:\s+en)?)\s+(-?\d{1,9})\b", 0, 999999999),
+            ("number_step", r"\b(?:incremento(?:\s+de)?|paso(?:\s+de)?|de)\s+(\d{1,9})(?:\s+en\s+\1)?\b", 1, 999999999),
+            ("number_digits", r"\b(?:con\s+)?(\d{1,2})\s+digitos\b", 1, 12),
+        ):
+            matches = list(re.finditer(pattern, remaining))
+            if len(matches) > 1 or (matches and not low <= int(matches[0][1]) <= high):
+                return {"payload": payload.strip(), "numbering": True, "unsupported_settings": True}
+            if matches:
+                settings[key] = int(matches[0][1])
+                remaining = re.sub(pattern, "", remaining)
+        if re.search(r"\d|\b(?:prefijo|sufijo|digitos|incremento|desde|empieza|comienza|inicia|inicio|paso)\b", remaining):
+            return {"payload": payload.strip(), "numbering": True, "unsupported_settings": True}
     # Do not silently ignore a separate instruction in the same header.
     rest = re.sub(r"\by\s+(?:tambien\s+)?(?:agreg\w*\s+|activ\w*\s+|pon\w*\s+)?(?:la\s+)?numeracion(?:\s+(?:automatica|correlativa|secuencial))?\b", "", q)
     if re.search(r"\by\s+(?:luego\s+)?(?:agreg\w*|cambi\w*|mov\w*|centr\w*|export\w*|imprim\w*|guard\w*|borr\w*|elimin\w*)\b", rest):
         return None
-    return {"payload": payload.strip(), "numbering": numbering, "unsupported_settings": False}
+    result = {"payload": payload.strip(), "numbering": numbering, "unsupported_settings": False}
+    if settings:
+        result["settings"] = settings
+    return result
 
 
 def split_request(request):
@@ -129,9 +146,18 @@ def _number_target(studio):
     return field
 
 
-def prepare(studio, names, numbering=False):
+def prepare(studio, names, numbering=False, settings=None):
     field, column = _target(studio)
     number = _number_target(studio) if numbering else None
+    settings = dict(settings or {})
+    bounds = {"number_start": (0, 999999999), "number_step": (1, 999999999), "number_digits": (1, 12)}
+    if settings and not numbering:
+        raise ValueError("La configuración requiere numeración automática.")
+    for key, value in settings.items():
+        if key not in bounds or type(value) is not int or not bounds[key][0] <= value <= bounds[key][1]:
+            raise ValueError("Configuración de numeración inválida.")
+    if number and any(getattr(number, key) != value for key, value in settings.items()):
+        raise ValueError("La numeración existente tiene otra configuración. Cambiala en Producción antes de agregar nombres.")
     # Revalidate literal values even for callers outside the chat.
     checked = parse_names("\n".join(names) if len(names) > 1 else "Nombre: " + names[0]) if names else []
     if checked != names or not checked:
@@ -141,9 +167,10 @@ def prepare(studio, names, numbering=False):
         "names": list(names), "field_id": field.id if field else "",
         "column": column, "existing_rows": len(existing),
         "numbering": bool(numbering), "number_id": number.id if number else "",
-        "number_start": number.number_start if number else 1,
-        "number_step": number.number_step if number else 1,
-        "number_digits": number.number_digits if number else 0,
+        "settings": settings,
+        "number_start": settings.get("number_start", number.number_start if number else 1),
+        "number_step": settings.get("number_step", number.number_step if number else 1),
+        "number_digits": settings.get("number_digits", number.number_digits if number else 0),
         "number_prefix": number.number_prefix if number else "",
         "number_suffix": number.number_suffix if number else "",
     }, "message": ""}
@@ -166,7 +193,7 @@ def describe(plan):
 
 def execute(studio, plan):
     args = plan["args"]
-    if prepare(studio, args["names"], args["numbering"]) != plan:
+    if prepare(studio, args["names"], args["numbering"], args["settings"]) != plan:
         raise ValueError("El certificado o los datos cambiaron. Volvé a preparar la lista.")
     project = studio.project
     field, column = _target(studio)
@@ -194,7 +221,8 @@ def execute(studio, plan):
                                x=(w-width)//2, y=y, width=width, height=height,
                                z_index=studio._next_z() + int(created), text_mode="variable",
                                variable_name="numero", production_source="numbering",
-                               number_start=1, number_step=1,
+                               number_start=args["number_start"], number_step=args["number_step"],
+                               number_digits=args["number_digits"],
                                number_count=len(project.data) + len(new_rows))
     if created:
         project.fields.append(field)
